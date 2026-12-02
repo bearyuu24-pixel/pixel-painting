@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="像素塗色工坊" />
-  <title>像素塗色工坊 alpha_v1.4.1</title>
+  <title>像素塗色工坊 alpha_v1.5.0</title>
   <style>
     /* =========================================================================
        1. 全域重置與色彩設計系統 (零外部依賴，100% 離線相容)
@@ -792,7 +792,7 @@
       <div class="group-inline">
         <div class="brand-pill">
           <span>像素塗色工坊</span>
-          <span class="version-badge">alpha_v1.4.1</span>
+          <span class="version-badge">alpha_v1.5.0</span>
         </div>
 
         <button id="btn-open-gallery" type="button" class="pill-btn">
@@ -1805,7 +1805,10 @@
       lastPinchDist: null,
       lastPinchCenter: null,
       activeCategory: '全部',
-      needsRender: true
+      needsRender: true,
+      // v1.5.0 新增：筆觸位置圓圈準星狀態與塗色微光波紋
+      brushCursor: { visible: false, x: 0, y: 0, isTouch: false, r: -1, c: -1 },
+      ripples: []
     };
 
     const viewportEl = document.getElementById('canvas-viewport');
@@ -2018,6 +2021,9 @@
 
       state.userGrid[r][c] = targetColor;
       state.filledCells++;
+      // v1.5.0 新增：成功塗色時產生短暫微光擴散波紋
+      const hex = state.artwork.palette[targetColor] ? state.artwork.palette[targetColor][1] : '#e07a5f';
+      state.ripples.push({ r, c, startTime: performance.now(), color: hex });
       state.needsRender = true;
       return true;
     }
@@ -2268,6 +2274,113 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(originX, originY, boardPx, boardPx);
 
+      // v1.5.0 新增：繪製塗色微光波紋動畫（有波紋時維持 60fps，結束後自動靜止省電）
+      if (state.ripples.length > 0) {
+        const now = performance.now();
+        const duration = 360;
+        const remainingRipples = [];
+        for (let i = 0; i < state.ripples.length; i++) {
+          const rp = state.ripples[i];
+          const t = (now - rp.startTime) / duration;
+          if (t < 1) {
+            const cx = originX + (rp.c + 0.5) * cellPx;
+            const cy = originY + (rp.r + 0.5) * cellPx;
+            const easeOut = 1 - Math.pow(1 - t, 3);
+            const radius = cellPx * (0.35 + easeOut * 0.95);
+            const alpha = (1 - t) * 0.65;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = rp.color;
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = Math.max(1.8, cellPx * 0.12 * (1 - t * 0.5));
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffffff';
+            ctx.globalAlpha = alpha * 0.8;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+
+            remainingRipples.push(rp);
+          }
+        }
+        state.ripples = remainingRipples;
+        if (state.ripples.length > 0) {
+          state.needsRender = true;
+        }
+      }
+
+      // v1.5.0 新增：繪製筆觸位置雙層同心圓準星與目標格框線提示
+      if (state.brushCursor.visible) {
+        const { x, y, isTouch, r, c } = state.brushCursor;
+        const activeHex = (state.artwork.palette[state.selectedColor] && state.artwork.palette[state.selectedColor][1]) || '#e07a5f';
+
+        // 1. 目標格柔和框線提示（確認目前對準哪一格）
+        if (r >= 0 && r < N && c >= 0 && c < N) {
+          const cellX = originX + c * cellPx;
+          const cellY = originY + r * cellPx;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(cellX + 1, cellY + 1, Math.max(2, cellPx - 2), Math.max(2, cellPx - 2));
+          ctx.strokeStyle = activeHex;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cellX + 1, cellY + 1, Math.max(2, cellPx - 2), Math.max(2, cellPx - 2));
+          ctx.restore();
+        }
+
+        // 2. 雙層同心圓準星（觸控/Apple Pencil 半徑 26px，滑鼠半徑 18px）
+        const outerR = isTouch ? 26 : 18;
+        const innerR = 5;
+
+        ctx.save();
+        // 外圈半透明柔和光暈
+        ctx.beginPath();
+        ctx.arc(x, y, outerR + 3, 0, Math.PI * 2);
+        ctx.fillStyle = activeHex;
+        ctx.globalAlpha = 0.14;
+        ctx.fill();
+
+        // 外圈白色高對比底描邊
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(x, y, outerR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // 外圈當前選色主圓環
+        ctx.beginPath();
+        ctx.arc(x, y, outerR, 0, Math.PI * 2);
+        ctx.strokeStyle = activeHex;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // 內圈 5px 細圓環（不遮擋底下的色號數字）
+        ctx.beginPath();
+        ctx.arc(x, y, innerR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(x, y, innerR, 0, Math.PI * 2);
+        ctx.strokeStyle = activeHex;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // 中心極小瞄準點
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = activeHex;
+        ctx.fill();
+        ctx.restore();
+      }
+
       renderMinimap(viewW, viewH, boardPx, originX, originY);
     }
 
@@ -2321,6 +2434,26 @@
      */
     let bucketToolActive = false;
 
+    // v1.5.0 新增：更新與隱藏筆觸圓圈準星
+    function updateBrushCursor(clientX, clientY, isTouch) {
+      const rect = viewportEl.getBoundingClientRect();
+      const { r, c } = screenToCell(clientX, clientY);
+      state.brushCursor.visible = true;
+      state.brushCursor.x = clientX - rect.left;
+      state.brushCursor.y = clientY - rect.top;
+      state.brushCursor.isTouch = isTouch;
+      state.brushCursor.r = r;
+      state.brushCursor.c = c;
+      state.needsRender = true;
+    }
+
+    function hideBrushCursor() {
+      if (state.brushCursor.visible) {
+        state.brushCursor.visible = false;
+        state.needsRender = true;
+      }
+    }
+
     function clampPan() {
       const rect = viewportEl.getBoundingClientRect();
       const boardPx = state.baseBoardPx * state.zoom;
@@ -2339,6 +2472,7 @@
       if (state.activeTouches.size >= 2) {
         state.isDrawing = false;
         state.lastCell = null;
+        hideBrushCursor();
         const pts = Array.from(state.activeTouches.values());
         state.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         state.lastPinchCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
@@ -2349,14 +2483,17 @@
         if (state.panMode && !isStylus) {
           state.isPanning = true;
           state.lastPanPos = { x: t.clientX, y: t.clientY };
+          hideBrushCursor();
         } else {
           const { r, c } = screenToCell(t.clientX, t.clientY);
           if (bucketToolActive) {
             applyBucketFill(r, c);
             toggleBucketTool(false);
+            hideBrushCursor();
           } else {
             state.isDrawing = true;
             state.lastCell = { r, c };
+            updateBrushCursor(t.clientX, t.clientY, true);
             paintLineBetweenCells(r, c, r, c);
           }
         }
@@ -2398,6 +2535,7 @@
           state.lastPanPos = { x: t.clientX, y: t.clientY };
           state.needsRender = true;
         } else if (state.isDrawing) {
+          updateBrushCursor(t.clientX, t.clientY, true);
           const { r, c } = screenToCell(t.clientX, t.clientY);
           if (state.lastCell) {
             paintLineBetweenCells(state.lastCell.r, state.lastCell.c, r, c);
@@ -2422,6 +2560,7 @@
         state.lastCell = null;
         state.isPanning = false;
         state.lastPanPos = null;
+        hideBrushCursor();
       }
     }
     viewportEl.addEventListener('touchend', endTouches);
@@ -2431,17 +2570,45 @@
       if (e.button === 1 || e.button === 2 || state.panMode) {
         state.isPanning = true;
         state.lastPanPos = { x: e.clientX, y: e.clientY };
+        hideBrushCursor();
         return;
       }
       const { r, c } = screenToCell(e.clientX, e.clientY);
       if (bucketToolActive) {
         applyBucketFill(r, c);
         toggleBucketTool(false);
+        hideBrushCursor();
       } else {
         state.isDrawing = true;
         state.lastCell = { r, c };
+        updateBrushCursor(e.clientX, e.clientY, false);
         paintLineBetweenCells(r, c, r, c);
       }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (state.isPanning && state.lastPanPos) {
+        state.panX += (e.clientX - state.lastPanPos.x);
+        state.panY += (e.clientY - state.lastPanPos.y);
+        clampPan();
+        state.lastPanPos = { x: e.clientX, y: e.clientY };
+        state.needsRender = true;
+      } else if (state.isDrawing) {
+        updateBrushCursor(e.clientX, e.clientY, false);
+        const { r, c } = screenToCell(e.clientX, e.clientY);
+        if (state.lastCell) {
+          paintLineBetweenCells(state.lastCell.r, state.lastCell.c, r, c);
+        }
+        state.lastCell = { r, c };
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isDrawing = false;
+      state.lastCell = null;
+      state.isPanning = false;
+      state.lastPanPos = null;
+      hideBrushCursor();
     });
 
     window.addEventListener('mousemove', (e) => {
@@ -2960,7 +3127,7 @@
 
     document.getElementById('btn-download-sw').addEventListener('click', () => {
       const swCode = [
-        "const CACHE_NAME = 'pixel-workshop-alpha-v1-4-1';",
+        "const CACHE_NAME = 'pixel-paint-alpha-v1.5.0';",
         "const CORE_ASSETS = ['./', './index.html'];",
         "",
         "self.addEventListener('install', (event) => {",
