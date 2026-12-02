@@ -2,30 +2,48 @@
 <html lang="zh-Hant">
 <head>
   <!--
-    像素塗色工坊 alpha_v1.3.0 (公開安全版：原創圖庫 + 本機相簿轉像素)
+    像素塗色工坊 alpha_v1.4.1 (100% 獨立離線單一檔案版)
     專為 iPad Safari 與 Apple Pencil 打造的數字像素塗色遊戲
-    難度分級：簡單 (5~8色) / 中等 (9~16色) / 困難 (17~24色)，並支援相簿原圖右上角提示預覽
+    修正重點：
+    1. 零外部 CDN 依賴，完全內建現代 CSS，離線與飛航模式 100% 正常排版
+    2. 加入 iOS「檔案」App 預覽偵測提示框（JS 正常執行時自動隱藏）
+    3. 完整包含 3 張原創萌寵畫布、5~24 色動態難度、相簿轉像素、原圖提示與「我的相簿」本機存檔庫
   -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="像素塗色工坊" />
-  <title>像素塗色工坊 alpha_v1.3.0 (Pixel Art Color by Number)</title>
-  <!-- 載入 Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- 載入 Inter 與 Noto Sans TC 字型 -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <title>像素塗色工坊 alpha_v1.4.1</title>
   <style>
-    /* 全域字型與 iPad 觸控防誤觸設定 */
+    /* =========================================================================
+       1. 全域重置與色彩設計系統 (零外部依賴，100% 離線相容)
+       ========================================================================= */
+    :root {
+      --bg-paper: #f7f3eb;
+      --bg-bar: rgba(239, 233, 220, 0.96);
+      --bg-card: #fcfaf5;
+      --border-soft: #e2d9c8;
+      --border-strong: #dcd2c0;
+      --ink-dark: #3d352e;
+      --ink-muted: #6b5f52;
+      --accent-coral: #e07a5f;
+      --accent-coral-hover: #cf694e;
+      --accent-sage: #81b29a;
+      --accent-forest: #2d6a4f;
+      --accent-amber: #d97706;
+      --accent-crimson: #c9184a;
+      --accent-blue: #3d85c6;
+      --accent-gold: #f2cc8f;
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
       -webkit-user-select: none;
     }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -33,438 +51,1107 @@
       height: 100%;
       overflow: hidden;
       overscroll-behavior: none;
-      font-family: 'Inter', 'Noto Sans TC', sans-serif;
-      background-color: #f7f3eb;
-      color: #3d352e;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-paper);
+      color: var(--ink-dark);
     }
-    /* 畫布容器鎖定觸控預設滾動與縮放，交由自訂雙指手勢處理 */
-    #canvas-viewport {
-      touch-action: none;
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100vw;
     }
-    /* 自訂美觀滑桿 */
+
+    button, label {
+      font-family: inherit;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       2. 頂部工具與控制列
+       ========================================================================= */
+    .app-header {
+      width: 100%;
+      background: var(--bg-bar);
+      border-bottom: 1px solid var(--border-soft);
+      padding: max(8px, env(safe-area-inset-top)) 14px 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(61, 53, 46, 0.05);
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .group-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--ink-dark);
+      color: var(--bg-paper);
+      padding: 7px 12px;
+      border-radius: 16px;
+      font-weight: 900;
+      font-size: 13px;
+    }
+
+    .version-badge {
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--accent-coral);
+      color: #ffffff;
+      border-radius: 999px;
+    }
+
+    .pill-btn {
+      min-height: 42px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 13px;
+      font-weight: 800;
+      border: 2px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink-dark);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .pill-btn-icon {
+      min-width: 42px;
+      padding: 6px;
+    }
+
+    .btn-coral {
+      background: var(--accent-coral);
+      border-color: var(--accent-coral);
+      color: #ffffff;
+      font-weight: 900;
+      box-shadow: 0 2px 8px rgba(224, 122, 95, 0.28);
+    }
+
+    .btn-sage {
+      background: var(--accent-sage);
+      border-color: var(--accent-sage);
+      color: #ffffff;
+    }
+
+    .btn-dark {
+      background: var(--ink-dark);
+      border-color: var(--ink-dark);
+      color: #ffffff;
+    }
+
+    .btn-blue {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+
+    .btn-highlight-on {
+      border-color: var(--accent-coral);
+      background: rgba(224, 122, 95, 0.16);
+      color: #b84a2e;
+    }
+
+    .art-title-truncate {
+      max-width: 190px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .progress-pill {
+      min-height: 42px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-sage);
+      display: inline-block;
+    }
+
+    .status-dot.online-ready {
+      background: var(--accent-forest);
+    }
+
+    /* 第二排控制條：難度與尺寸 */
+    .sub-control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 5px 12px;
+    }
+
+    .control-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .diff-btn {
+      min-height: 34px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1.5px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink-dark);
+      cursor: pointer;
+    }
+
+    .diff-btn.active-easy {
+      background: var(--accent-forest);
+      border-color: var(--accent-forest);
+      color: #ffffff;
+    }
+
+    .diff-btn.active-medium {
+      background: var(--accent-amber);
+      border-color: var(--accent-amber);
+      color: #ffffff;
+    }
+
+    .diff-btn.active-hard {
+      background: var(--accent-crimson);
+      border-color: var(--accent-crimson);
+      color: #ffffff;
+    }
+
+    .color-count-tag {
+      padding: 3px 8px;
+      background: #efe9dc;
+      color: #5c5146;
+      font-size: 11px;
+      font-weight: 900;
+      border-radius: 8px;
+    }
+
+    .size-badge {
+      padding: 4px 9px;
+      background: var(--ink-dark);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 900;
+      border-radius: 10px;
+      min-width: 54px;
+      text-align: center;
+    }
+
+    .size-preset-btn {
+      min-height: 32px;
+      padding: 3px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1.5px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--ink-dark);
+      cursor: pointer;
+    }
+
+    .size-preset-btn.active {
+      background: var(--ink-dark);
+      border-color: var(--ink-dark);
+      color: #ffffff;
+    }
+
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
-      height: 8px;
+      width: 100px;
+      height: 7px;
       border-radius: 999px;
-      background: #e2d9c8;
+      background: var(--border-soft);
       outline: none;
     }
+
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 22px;
-      height: 22px;
+      width: 20px;
+      height: 20px;
       border-radius: 50%;
-      background: #e07a5f;
+      background: var(--accent-coral);
       border: 3px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.22);
+      box-shadow: 0 2px 5px rgba(0,0,0,0.22);
       cursor: pointer;
     }
-    /* 隱藏橫向捲軸但保持可滑動 */
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
+
+    /* =========================================================================
+       3. 中央主要畫布視口與浮動小地圖 / 原圖提示
+       ========================================================================= */
+    #canvas-viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-paper);
+      touch-action: none;
     }
-    .no-scrollbar {
-      -ms-overflow-style: none;
+
+    #main-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* iOS「檔案」App 預覽模式 JS 停用防呆橫幅（JS 正常執行時第 1 行立即隱藏） */
+    #js-blocked-notice {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      background: rgba(247, 243, 235, 0.92);
+    }
+
+    .notice-card {
+      max-width: 380px;
+      background: #ffffff;
+      border: 2px solid var(--accent-coral);
+      border-radius: 24px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(61, 53, 46, 0.14);
+    }
+
+    .notice-card h3 {
+      margin: 0 0 8px 0;
+      font-size: 17px;
+      color: var(--accent-crimson);
+    }
+
+    .notice-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink-dark);
+    }
+
+    .hint-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(61, 53, 46, 0.86);
+      color: var(--bg-paper);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .right-floating-stack {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .floating-box {
+      background: rgba(255, 255, 255, 0.96);
+      padding: 6px;
+      border-radius: 16px;
+      border: 2px solid var(--border-strong);
+      box-shadow: 0 6px 16px rgba(61, 53, 46, 0.1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .floating-box.photo-hint-border {
+      border-color: var(--accent-gold);
+    }
+
+    .floating-box canvas {
+      border-radius: 10px;
+      background: var(--bg-card);
+      display: block;
+    }
+
+    .floating-box-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 0 4px;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 2px 4px;
+      font-size: 10px;
+      font-weight: 900;
+      color: var(--accent-coral);
+      cursor: pointer;
+    }
+
+    #toast-msg {
+      position: fixed;
+      top: 116px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--ink-dark);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 8px 16px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 60;
+      white-space: nowrap;
+    }
+
+    #toast-msg.show {
+      opacity: 1;
+    }
+
+    /* =========================================================================
+       4. 底部工具與圓形色票列
+       ========================================================================= */
+    .app-footer {
+      width: 100%;
+      background: var(--bg-bar);
+      border-top: 1px solid var(--border-soft);
+      padding: 8px 14px max(8px, env(safe-area-inset-bottom)) 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .bucket-badge {
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 900;
+      background: var(--accent-blue);
+      color: #ffffff;
+      border-radius: 999px;
+    }
+
+    #palette-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 6px;
+      flex: 1;
+      min-width: 220px;
       scrollbar-width: none;
     }
-    /* 過關慶祝動畫 */
-    @keyframes popIn {
-      0% { transform: scale(0.85); opacity: 0; }
-      70% { transform: scale(1.03); opacity: 1; }
-      100% { transform: scale(1); opacity: 1; }
+
+    #palette-container::-webkit-scrollbar {
+      display: none;
     }
-    .animate-pop {
-      animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+
+    .palette-btn {
+      position: relative;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 14px;
+      font-weight: 900;
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 2px solid rgba(0, 0, 0, 0.16);
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .palette-btn.selected {
+      transform: scale(1.12);
+      box-shadow: 0 0 0 3px var(--ink-dark), 0 4px 10px rgba(0, 0, 0, 0.22);
+      z-index: 2;
+    }
+
+    .palette-btn.completed {
+      opacity: 0.48;
+    }
+
+    .done-check {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent-forest);
+      color: #ffffff;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* =========================================================================
+       5. 彈出視窗 (圖庫、過關慶祝、離線設定)
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-panel {
+      background: var(--bg-card);
+      border: 2px solid var(--border-soft);
+      border-radius: 24px;
+      width: 100%;
+      max-width: 860px;
+      max-height: 86dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    }
+
+    .modal-panel.modal-sm {
+      max-width: 400px;
+      padding: 22px;
+      gap: 14px;
+    }
+
+    .modal-header {
+      padding: 14px 18px;
+      background: #efe9dc;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 900;
+    }
+
+    .modal-header p {
+      margin: 2px 0 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .import-banner {
+      padding: 10px 16px;
+      background: #fff8f0;
+      border-bottom: 1px solid rgba(242, 204, 143, 0.7);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #5c5146;
+    }
+
+    .category-tabs {
+      padding: 10px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      min-height: 36px;
+      padding: 5px 14px;
+      border-radius: 14px;
+      border: none;
+      font-size: 12px;
+      font-weight: 800;
+      background: #f4efe6;
+      color: #5c5146;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tab-btn.active {
+      background: var(--ink-dark);
+      color: #ffffff;
+    }
+
+    .gallery-grid {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .gallery-card {
+      position: relative;
+      background: #ffffff;
+      border: 2px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .gallery-card:active {
+      transform: scale(0.96);
+    }
+
+    .gallery-card.saved-card {
+      border-color: var(--accent-gold);
+      background: #fffdf8;
+    }
+
+    .gallery-card canvas {
+      border-radius: 12px;
+      background: #faf7f2;
+      border: 1px solid #efe9dc;
+    }
+
+    .card-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #efe9dc;
+      color: var(--ink-muted);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--ink-dark);
+      text-align: center;
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .del-saved-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+      z-index: 3;
+    }
+
+    .del-saved-btn.confirming {
+      background: #e63946;
+      border-color: #e63946;
+      color: #ffffff;
+    }
+
+    .info-box {
+      background: #ffffff;
+      border: 1.5px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 12px 14px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-muted);
+    }
+
+    .info-box.warm {
+      background: #fff8f0;
+      border-color: var(--accent-gold);
+    }
+
+    .info-box-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 900;
+      color: var(--ink-dark);
+      margin-bottom: 6px;
+    }
+
+    .info-box ol {
+      margin: 0 0 10px 0;
+      padding-left: 18px;
+    }
+
+    code {
+      background: #efe9dc;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-weight: 800;
+    }
+
+    svg {
+      display: block;
+    }
+
+    @media (max-width: 640px) {
+      .hide-mobile {
+        display: none !important;
+      }
+      .art-title-truncate {
+        max-width: 135px;
+      }
     }
   </style>
 </head>
-<body class="flex flex-col h-screen w-screen overflow-hidden select-none">
+<body>
 
   <!-- =====================================================================
-       頂部工具與控制列 (alpha_v1.3.0 標示、簡單/中等/困難動態色階切換、16x16~50x50 尺寸)
+       頂部工具與控制列 (alpha_v1.4.1)
        ===================================================================== -->
-  <header class="w-full bg-[#efe9dc]/95 border-b border-[#e2d9c8] px-3 sm:px-5 pt-2 pb-2 flex flex-col gap-1.5 shadow-xs z-20 shrink-0">
-    <!-- 第一排：品牌版本、選圖庫按鈕、隨機生成、相簿轉像素、進度與音效 -->
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <!-- 左側群組 -->
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <div class="flex items-center gap-1.5 bg-[#3d352e] text-[#f7f3eb] px-3 py-1.5 rounded-2xl shadow-xs">
-          <span class="font-black text-xs sm:text-sm tracking-tight">像素塗色工坊</span>
-          <span class="px-1.5 py-0.5 text-[11px] font-extrabold bg-[#e07a5f] text-white rounded-full">alpha_v1.3.0</span>
+  <header class="app-header">
+    <div class="header-row">
+      <!-- 左側：品牌版本 + 圖庫按鈕 -->
+      <div class="group-inline">
+        <div class="brand-pill">
+          <span>像素塗色工坊</span>
+          <span class="version-badge">alpha_v1.4.1</span>
         </div>
 
-        <!-- 開啟圖庫抽屜 (觸控熱區 >= 44px) -->
-        <button id="btn-open-gallery"
-          class="min-h-[44px] flex items-center gap-1.5 bg-white hover:bg-[#fcfaf5] active:scale-95 border-2 border-[#dcd2c0] text-[#3d352e] font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-2xl shadow-xs transition cursor-pointer">
-          <svg class="w-4 h-4 text-[#e07a5f] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <button id="btn-open-gallery" type="button" class="pill-btn">
+          <svg width="16" height="16" fill="none" stroke="#e07a5f" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
           </svg>
-          <span id="current-art-label" class="max-w-[130px] sm:max-w-[230px] truncate">原創萌寵 - 微笑柴犬</span>
-          <svg class="w-3.5 h-3.5 text-[#8c7f70] shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <span id="current-art-label" class="art-title-truncate">原創萌寵 - 微笑柴犬</span>
+          <svg width="14" height="14" fill="none" stroke="#8c7f70" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
         </button>
       </div>
 
-      <!-- 右側功能群組：相簿轉像素(主按鈕)、隨機生成、完成度、音效 -->
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <!-- 匯入 iPad 相簿照片轉像素畫 (主推功能，常駐顯示文字，純本機處理) -->
-        <label for="photo-upload" title="從 iPad 相簿匯入任意圖片轉為數字塗色（僅本機處理、不上傳伺服器）"
-          class="min-h-[44px] flex items-center gap-1.5 bg-[#e07a5f] hover:bg-[#cf694e] active:scale-95 text-white font-black text-xs sm:text-sm px-3.5 py-1.5 rounded-2xl shadow-sm ring-2 ring-[#e07a5f]/30 transition cursor-pointer">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <!-- 右側：相簿轉像素、隨機生成、完成進度、離線設定、音效 -->
+      <div class="group-inline">
+        <label for="photo-upload" class="pill-btn btn-coral" title="從相簿匯入圖片轉為數字塗色（純本機處理）">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
           <span>相簿轉像素</span>
           <input id="photo-upload" type="file" accept="image/*" class="hidden" />
         </label>
 
-        <!-- 隨機生成像素畫 -->
-        <button id="btn-random-art" title="隨機生成對稱像素畫"
-          class="min-h-[44px] flex items-center gap-1 bg-[#81b29a] hover:bg-[#6fa188] active:scale-95 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-2xl shadow-xs transition cursor-pointer">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <button id="btn-random-art" type="button" class="pill-btn btn-sage" title="隨機生成對稱像素畫">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span class="hidden md:inline">隨機生成</span>
+          <span class="hide-mobile">隨機生成</span>
         </button>
 
-        <!-- 完成進度徽章 -->
-        <div class="min-h-[44px] flex items-center gap-1.5 bg-white border border-[#dcd2c0] px-3 py-1.5 rounded-2xl">
-          <div class="w-2.5 h-2.5 rounded-full bg-[#81b29a]"></div>
-          <span id="progress-text" class="text-xs sm:text-sm font-black text-[#3d352e] tabular-nums">0%</span>
+        <div class="progress-pill">
+          <span class="status-dot"></span>
+          <span id="progress-text" class="tabular-nums">0%</span>
         </div>
 
-        <!-- 音效開關 -->
-        <button id="btn-sound" title="切換合成音效"
-          class="min-w-[44px] min-h-[44px] flex items-center justify-center bg-white hover:bg-[#fcfaf5] active:scale-95 border border-[#dcd2c0] text-[#3d352e] rounded-2xl transition cursor-pointer">
-          <svg id="icon-sound-on" class="w-5 h-5 text-[#e07a5f]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+        <button id="btn-offline-guide" type="button" class="pill-btn" title="離線存取設定與本機存檔空間">
+          <span id="offline-status-dot" class="status-dot"></span>
+          <span class="hide-mobile">離線設定</span>
+        </button>
+
+        <button id="btn-sound" type="button" class="pill-btn pill-btn-icon" title="切換合成音效">
+          <svg id="icon-sound-on" width="18" height="18" fill="none" stroke="#e07a5f" stroke-width="2.3" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
           </svg>
-          <svg id="icon-sound-off" class="w-5 h-5 text-[#9c9082] hidden" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <svg id="icon-sound-off" class="hidden" width="18" height="18" fill="none" stroke="#9c9082" stroke-width="2.3" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
           </svg>
         </button>
       </div>
     </div>
 
-    <!-- 第二排：同一畫布動態難易度切換 (簡單 5~8色 / 中等 9~16色 / 困難 17~24色) + 畫布尺寸控制列 -->
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-white/85 border border-[#e2d9c8] rounded-2xl px-3 py-1">
-      <!-- 難易度三段切換群組 (預設為簡單) -->
-      <div class="flex items-center gap-1.5" id="difficulty-group">
-        <span class="text-xs font-extrabold text-[#6b5f52] whitespace-nowrap">難度：</span>
-        <button type="button" data-diff="easy"
-          class="diff-btn min-h-[36px] px-2.5 rounded-xl text-xs font-black border border-[#2d6a4f] bg-[#2d6a4f] text-white transition cursor-pointer">
-          簡單 (5~8色)
-        </button>
-        <button type="button" data-diff="medium"
-          class="diff-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] text-[#3d352e] transition cursor-pointer">
-          中等 (9~16色)
-        </button>
-        <button type="button" data-diff="hard"
-          class="diff-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] text-[#3d352e] transition cursor-pointer">
-          困難 (17~24色)
-        </button>
-        <span id="color-count-badge" class="hidden sm:inline-block px-2 py-0.5 bg-[#efe9dc] text-[#5c5146] text-[11px] font-black rounded-lg tabular-nums">
-          目前 5 色
-        </span>
+    <!-- 第二排：難度切換 (簡單 5~8色 / 中等 9~16色 / 困難 17~24色) + 畫布尺寸 -->
+    <div class="sub-control-bar">
+      <div class="group-inline" id="difficulty-group">
+        <span class="control-label">難度：</span>
+        <button type="button" data-diff="easy" class="diff-btn active-easy">簡單 (5~8色)</button>
+        <button type="button" data-diff="medium" class="diff-btn">中等 (9~16色)</button>
+        <button type="button" data-diff="hard" class="diff-btn">困難 (17~24色)</button>
+        <span id="color-count-badge" class="color-count-tag tabular-nums hide-mobile">目前 5 色</span>
       </div>
 
-      <!-- 尺寸快捷檔位與無段滑桿 -->
-      <div class="flex items-center gap-1.5 sm:gap-2 flex-1 justify-end min-w-[240px]">
-        <span class="text-xs font-extrabold text-[#6b5f52] whitespace-nowrap">尺寸：</span>
-        <span id="size-badge" class="px-2 py-1 bg-[#3d352e] text-white text-xs font-black rounded-xl min-w-[54px] text-center tabular-nums">
-          24×24
-        </span>
-        <!-- 快捷檔位按鈕 -->
-        <div class="flex items-center gap-1" id="size-presets">
-          <button type="button" data-size="16" class="size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] transition cursor-pointer">16</button>
-          <button type="button" data-size="24" class="size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#3d352e] bg-[#3d352e] text-white transition cursor-pointer">24</button>
-          <button type="button" data-size="32" class="size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] transition cursor-pointer">32</button>
-          <button type="button" data-size="40" class="size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] transition cursor-pointer">40</button>
-          <button type="button" data-size="50" class="size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] transition cursor-pointer">50</button>
+      <div class="group-inline">
+        <span class="control-label">尺寸：</span>
+        <span id="size-badge" class="size-badge tabular-nums">24×24</span>
+        <div class="group-inline" id="size-presets">
+          <button type="button" data-size="16" class="size-preset-btn">16</button>
+          <button type="button" data-size="24" class="size-preset-btn active">24</button>
+          <button type="button" data-size="32" class="size-preset-btn">32</button>
+          <button type="button" data-size="40" class="size-preset-btn">40</button>
+          <button type="button" data-size="50" class="size-preset-btn">50</button>
         </div>
-        <!-- 16 ~ 50 無段滑桿 -->
-        <div class="hidden lg:flex items-center gap-1.5 w-28">
-          <input id="size-slider" type="range" min="16" max="50" step="1" value="24" class="w-full" aria-label="調整畫布尺寸 16 至 50" />
-        </div>
+        <input id="size-slider" class="hide-mobile" type="range" min="16" max="50" step="1" value="24" aria-label="調整畫布尺寸 16 至 50" />
       </div>
     </div>
   </header>
 
   <!-- =====================================================================
-       中央主要畫布區域 (HTML5 Canvas 雙層加速引擎 + 右上角即時小地圖與原圖提示)
+       中央主要畫布視口
        ===================================================================== -->
-  <main id="canvas-viewport" class="relative flex-1 w-full overflow-hidden bg-[#f7f3eb] flex items-center justify-center">
-    <!-- 主繪圖畫布 -->
-    <canvas id="main-canvas" class="block w-full h-full"></canvas>
+  <main id="canvas-viewport">
+    <canvas id="main-canvas"></canvas>
 
-    <!-- 右上角浮動區：即時小地圖 (Minimap) + 相簿匯入原圖參考提示 -->
-    <div class="absolute top-3 right-3 flex flex-col items-end gap-2 z-10">
-      <!-- 即時小地圖 (Minimap) 與視野紅框指示器 -->
-      <div id="minimap-box" class="bg-white/95 p-1.5 rounded-2xl border-2 border-[#dcd2c0] shadow-md flex flex-col items-center gap-1">
-        <canvas id="minimap-canvas" width="96" height="96" class="rounded-xl bg-[#fcfaf5] block cursor-pointer"></canvas>
-        <div class="flex items-center justify-between w-full px-1">
-          <span id="zoom-label" class="text-[10px] font-black text-[#6b5f52] tabular-nums">100%</span>
-          <button id="btn-reset-zoom" class="text-[10px] font-extrabold text-[#e07a5f] hover:underline cursor-pointer">重置視野</button>
-        </div>
-      </div>
-
-      <!-- 相簿原圖參考提示小圖（僅在匯入自訂照片時自動顯示） -->
-      <div id="photo-hint-box" class="hidden bg-white/95 p-1.5 rounded-2xl border-2 border-[#f2cc8f] shadow-md flex-col items-center gap-1">
-        <div class="flex items-center justify-between w-full px-1 gap-2">
-          <span class="text-[10px] font-black text-[#6b5f52]">原圖提示</span>
-          <button id="btn-toggle-photo-hint" type="button" class="text-[10px] font-extrabold text-[#e07a5f] hover:underline cursor-pointer">收合</button>
-        </div>
-        <canvas id="photo-hint-canvas" width="96" height="96" class="rounded-xl bg-[#fcfaf5] block border border-[#efe9dc]"></canvas>
+    <!-- 若從 iOS「檔案」App 直接預覽開啟時 JS 會被系統停用，顯示此提示；正常瀏覽器開啟時會自動隱藏 -->
+    <div id="js-blocked-notice">
+      <div class="notice-card">
+        <h3>請使用 Safari 瀏覽器開啟網頁</h3>
+        <p>偵測到目前處於靜態預覽模式（例如 iOS「檔案」App 內建預覽），系統已停用互動功能。請改用 <strong>Safari</strong> 開啟您的 GitHub Pages 網址，即可正常顯示畫布並使用 Apple Pencil 塗色！</p>
       </div>
     </div>
 
-    <!-- 左上角操作提示小膠囊 -->
-    <div id="hint-pill" class="absolute top-3 left-3 bg-[#3d352e]/85 text-[#f7f3eb] text-[11px] font-bold px-3 py-1.5 rounded-full pointer-events-none backdrop-blur-xs shadow-xs">
-      單指/Apple Pencil 塗色 · 雙指捏合縮放與移動
+    <div class="hint-pill">單指/Apple Pencil 塗色 · 雙指捏合縮放與移動</div>
+
+    <!-- 右上角浮動區：小地圖 + 相簿原圖參考提示 -->
+    <div class="right-floating-stack">
+      <div id="minimap-box" class="floating-box">
+        <canvas id="minimap-canvas" width="96" height="96"></canvas>
+        <div class="floating-box-footer">
+          <span id="zoom-label" class="tabular-nums">100%</span>
+          <button id="btn-reset-zoom" type="button" class="link-btn">重置視野</button>
+        </div>
+      </div>
+
+      <div id="photo-hint-box" class="floating-box photo-hint-border hidden">
+        <div class="floating-box-footer">
+          <span>原圖提示</span>
+          <button id="btn-toggle-photo-hint" type="button" class="link-btn">收合</button>
+        </div>
+        <canvas id="photo-hint-canvas" width="96" height="96"></canvas>
+      </div>
     </div>
 
-    <!-- 浮動 Toast 訊息框 (取代 alert) -->
-    <div id="toast-msg" class="fixed top-28 left-1/2 -translate-x-1/2 bg-[#3d352e] text-white text-xs sm:text-sm font-extrabold px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50">
-      提示訊息
-    </div>
+    <div id="toast-msg">提示訊息</div>
   </main>
 
   <!-- =====================================================================
-       底部調色盤與工具按鈕列 (所有按鈕均具備 >= 44px 觸控熱區)
+       底部調色盤與工具按鈕列
        ===================================================================== -->
-  <footer class="w-full bg-[#efe9dc]/95 border-t border-[#e2d9c8] px-3 sm:px-5 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 z-20 shrink-0">
-    <!-- 輔助工具按鈕群 -->
-    <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-center sm:justify-start">
-      <!-- 單指模式切換：畫筆塗色 vs 手掌移動縮放 -->
-      <button id="btn-mode-toggle"
-        class="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#3d352e] bg-[#3d352e] text-white shadow-xs active:scale-95 transition cursor-pointer">
-        <svg id="icon-mode-brush" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+  <footer class="app-footer">
+    <div class="group-inline">
+      <button id="btn-mode-toggle" type="button" class="pill-btn btn-dark">
+        <svg id="icon-mode-brush" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
         </svg>
-        <svg id="icon-mode-pan" class="w-4 h-4 shrink-0 hidden" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <svg id="icon-mode-pan" class="hidden" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
         </svg>
         <span id="mode-label">畫筆塗色</span>
       </button>
 
-      <!-- 高亮提示開關 -->
-      <button id="btn-highlight"
-        class="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#e07a5f] bg-[#e07a5f]/15 text-[#c85a3d] active:scale-95 transition cursor-pointer">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <button id="btn-highlight" type="button" class="pill-btn btn-highlight-on">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
         </svg>
         <span>高亮提示</span>
       </button>
 
-      <!-- 油漆桶連通區域填色 (每關3次) -->
-      <button id="btn-bucket"
-        class="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#dcd2c0] bg-white hover:bg-[#fcfaf5] text-[#3d352e] active:scale-95 transition cursor-pointer">
-        <svg class="w-4 h-4 text-[#3d85c6] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <button id="btn-bucket" type="button" class="pill-btn">
+        <svg width="16" height="16" fill="none" stroke="#3d85c6" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
         </svg>
         <span>油漆桶</span>
-        <span id="bucket-count" class="px-1.5 py-0.5 text-[11px] font-black bg-[#3d85c6] text-white rounded-full">3</span>
+        <span id="bucket-count" class="bucket-badge">3</span>
       </button>
 
-      <!-- 重畫本關 -->
-      <button id="btn-clear" title="清空目前進度重畫"
-        class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl border-2 border-[#dcd2c0] bg-white hover:bg-[#fcfaf5] text-[#7a6e60] active:scale-95 transition cursor-pointer">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+      <button id="btn-clear" type="button" class="pill-btn pill-btn-icon" title="清空目前進度重畫">
+        <svg width="16" height="16" fill="none" stroke="#7a6e60" stroke-width="2.4" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
         </svg>
       </button>
     </div>
 
-    <!-- 橫向可滑動調色盤色票列 -->
-    <div id="palette-container" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-1 w-full sm:flex-1 justify-start sm:justify-end">
-      <!-- 由 JS 動態產生色票按鈕 -->
-    </div>
+    <div id="palette-container"></div>
   </footer>
 
   <!-- =====================================================================
-       原創圖庫挑選視窗 (Modal)
+       圖庫與我的相簿視窗 (Gallery Modal)
        ===================================================================== -->
-  <div id="gallery-modal" class="fixed inset-0 bg-black/55 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-6 z-50">
-    <div class="bg-[#fcfaf5] border-2 border-[#e2d9c8] rounded-3xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
-      <!-- 標題列 -->
-      <div class="px-5 py-3.5 bg-[#efe9dc] border-b border-[#e2d9c8] flex items-center justify-between shrink-0">
+  <div id="gallery-modal" class="modal-backdrop hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
         <div>
-          <h2 id="gallery-modal-title" class="text-lg sm:text-xl font-black text-[#3d352e]">原創像素圖庫 (共 3 張)</h2>
-          <p class="text-xs font-bold text-[#7a6e60]">每張作品皆可切換三種色彩難度，目前套用：<span id="modal-diff-text" class="text-[#2d6a4f] font-black">簡單 (5~8色)</span> · <span id="modal-size-text" class="text-[#e07a5f] font-black">24×24</span></p>
+          <h2 id="gallery-modal-title">像素圖庫與我的相簿</h2>
+          <p>目前套用：<strong id="modal-diff-text" style="color:#2d6a4f;">簡單 (5~8色)</strong> · <strong id="modal-size-text" style="color:#e07a5f;">24×24</strong></p>
         </div>
-        <button id="btn-close-gallery" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white border border-[#dcd2c0] hover:bg-[#f2ece1] text-[#3d352e] cursor-pointer">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <button id="btn-close-gallery" type="button" class="pill-btn pill-btn-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
       </div>
 
-      <!-- 本機相簿快速匯入引導條 -->
-      <div class="px-4 py-2.5 bg-[#fff8f0] border-b border-[#f2cc8f]/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="text-xs font-bold text-[#5c5146]">
-          想畫自己收藏的圖片或照片？點右側直接從裝置相簿轉換（純本機運算，不上傳伺服器）。
-        </div>
-        <label for="photo-upload" id="btn-modal-photo-upload"
-          class="min-h-[36px] inline-flex items-center gap-1.5 bg-[#e07a5f] hover:bg-[#cf694e] active:scale-95 text-white font-black text-xs px-3 py-1.5 rounded-xl shadow-xs transition cursor-pointer shrink-0">
-          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
+      <div class="import-banner">
+        <span>想畫自己收藏的圖片或照片？點右側直接從裝置相簿轉換（純本機運算，不上傳伺服器）。</span>
+        <label for="photo-upload" class="pill-btn btn-coral" style="min-height:36px; font-size:12px;">
           <span>從相簿匯入圖片</span>
         </label>
       </div>
 
-      <!-- 主題分類篩選頁籤 -->
-      <div id="category-tabs" class="px-4 py-2.5 bg-white border-b border-[#e2d9c8] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-        <!-- 由 JS 動態產生分類標籤 -->
-      </div>
-
-      <!-- 圖庫網格列表 -->
-      <div id="gallery-grid" class="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 overflow-y-auto flex-1">
-        <!-- 由 JS 動態產生縮圖卡片 -->
-      </div>
+      <div id="category-tabs" class="category-tabs"></div>
+      <div id="gallery-grid" class="gallery-grid"></div>
     </div>
   </div>
 
   <!-- =====================================================================
        過關慶祝視窗 (Victory Modal)
        ===================================================================== -->
-  <div id="victory-modal" class="fixed inset-0 bg-black/55 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
-    <div class="bg-[#fcfaf5] border-2 border-[#e2d9c8] rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl animate-pop flex flex-col items-center gap-4">
-      <div class="px-3 py-1 rounded-full bg-[#81b29a]/20 text-[#2d6a4f] text-xs font-black">作品完成！</div>
-      <h3 id="victory-title" class="text-xl font-black text-[#3d352e]">原創萌寵 - 微笑柴犬</h3>
-      <canvas id="victory-canvas" width="200" height="200" class="rounded-2xl border-2 border-[#e2d9c8] bg-white shadow-inner"></canvas>
-      <div class="flex items-center gap-2.5 w-full">
-        <button id="btn-victory-next" class="min-h-[46px] flex-1 bg-[#e07a5f] hover:bg-[#d1684d] text-white font-black text-sm rounded-2xl shadow-sm transition cursor-pointer">
-          下一關卡
-        </button>
-        <button id="btn-victory-close" class="min-h-[46px] px-4 bg-white border-2 border-[#dcd2c0] hover:bg-[#f2ece1] text-[#3d352e] font-extrabold text-sm rounded-2xl transition cursor-pointer">
-          欣賞作品
-        </button>
+  <div id="victory-modal" class="modal-backdrop hidden">
+    <div class="modal-panel modal-sm" style="align-items:center; text-align:center;">
+      <span class="card-badge" style="background:rgba(129,178,154,0.25); color:#2d6a4f; font-size:12px;">作品完成！</span>
+      <h3 id="victory-title" style="margin:0; font-size:20px; font-weight:900;">原創萌寵 - 微笑柴犬</h3>
+      <canvas id="victory-canvas" width="200" height="200" style="border-radius:16px; border:2px solid #e2d9c8; background:#fff;"></canvas>
+      <div style="display:flex; gap:10px; width:100%;">
+        <button id="btn-victory-next" type="button" class="pill-btn btn-coral" style="flex:1;">下一關卡</button>
+        <button id="btn-victory-close" type="button" class="pill-btn" style="flex:1;">欣賞作品</button>
       </div>
     </div>
   </div>
 
+  <!-- =====================================================================
+       離線存取與本機存檔設定視窗 (Offline Modal)
+       ===================================================================== -->
+  <div id="offline-modal" class="modal-backdrop hidden">
+    <div class="modal-panel modal-sm">
+      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2d9c8; padding-bottom:10px;">
+        <div>
+          <h3 style="margin:0; font-size:17px; font-weight:900;">離線存取與本機存檔</h3>
+          <p style="margin:2px 0 0 0; font-size:11px; font-weight:700; color:#7a6e60;">讓 iPad 在飛航模式或無網路時也能開啟遊玩</p>
+        </div>
+        <button id="btn-close-offline" type="button" class="pill-btn pill-btn-icon">✕</button>
+      </div>
+
+      <div class="info-box">
+        <div class="info-box-title">
+          <span>我的相簿畫布本機存檔</span>
+          <span id="storage-usage-text" style="color:#2d6a4f;" class="tabular-nums">已存 0 / 25 張</span>
+        </div>
+        <div>所有透過「相簿轉像素」匯入的畫布與塗色進度，皆自動儲存在這台裝置的瀏覽器本機空間，關閉網頁或斷網都不會遺失。</div>
+      </div>
+
+      <div class="info-box warm">
+        <div class="info-box-title"><span>如何啟用 GitHub 網頁版完全離線模式？</span></div>
+        <ol>
+          <li>點擊下方按鈕下載離線快取管家檔案 <code>sw.js</code>。</li>
+          <li>將 <code>sw.js</code> 上傳到與 <code>index.html</code> 相同的 GitHub 資料夾中。</li>
+          <li>在有網路時用 iPad Safari 開啟一次網頁並「加入主畫面」，之後斷網也能正常遊玩。</li>
+        </ol>
+        <button id="btn-download-sw" type="button" class="pill-btn btn-dark" style="width:100%; font-size:12px;">
+          下載離線設定檔 (sw.js)
+        </button>
+      </div>
+
+      <button id="btn-confirm-offline" type="button" class="pill-btn btn-coral" style="width:100%;">我知道了</button>
+    </div>
+  </div>
+
   <script>
+    // JavaScript 正常執行時，第一時間隱藏靜態預覽提示框
+    (function () {
+      const notice = document.getElementById('js-blocked-notice');
+      if (notice) notice.classList.add('hidden');
+    })();
+
     /**
      * ============================================================================
-     * 1. 原創簡單等級畫布庫 ARTWORK_SPECS (3 張 24×24 · 5 色原創萌寵像素畫)
-     *    100% 原創設計，無任何第三方版權疑慮，支援 5~24 色動態難度與 16~50 尺寸擴展
+     * 1. 原創無版權 24×24 萌寵像素畫庫 (簡單 5 色，支援動態調整 5~24 色與 16~50 尺寸)
      * ============================================================================
      */
     const ARTWORK_SPECS = [
       {
-        id: 'orig-shiba',
-        category: '原創萌寵·簡單',
+        id: 'orig-shiba-24',
+        category: '原創萌寵',
         title: '原創萌寵 - 微笑柴犬',
         palette: {
-          1: ['輪廓深褐', '#2E1F14'],
-          2: ['柴犬橘黃', '#E89B3C'],
-          3: ['臉頰米白', '#FFF5E1'],
-          4: ['腮紅粉嫩', '#F28482'],
-          5: ['領巾赤紅', '#D9383A']
+          1: ['輪廓深褐', '#2b1810'],
+          2: ['毛皮暖橘', '#e89838'],
+          3: ['肚臉奶油', '#fff6e0'],
+          4: ['五官炭黑', '#1e1b18'],
+          5: ['腮紅粉橘', '#f28482']
         },
         rows: [
           '000000000000000000000000',
-          '000011000000000000110000',
-          '000122100000000001221000',
-          '000123210000000012321000',
-          '001223321111111123322100',
-          '001222222222222222222100',
-          '001222222222222222222100',
-          '012222222222222222222210',
-          '012222233222222332222210',
-          '012222222222222222222210',
-          '012222112222222211222210',
-          '012222112223322211222210',
-          '012233333331133333332210',
-          '012344333331133333443210',
-          '001333333313313333333100',
-          '000133333331133333331000',
-          '000011333333333333110000',
-          '000001555555555555100000',
-          '000012555555555555210000',
-          '000122211555555112221000',
-          '000122333155551333221000',
-          '000122333311113333221000',
-          '000011111111111111110000',
+          '000011000000000011000000',
+          '000122100000000122100000',
+          '001233211111111233210000',
+          '001232222222222223210000',
+          '001222222222222222210000',
+          '012222222222222222221000',
+          '012222442222224422221000',
+          '012223333333333332221000',
+          '012253333344333335221000',
+          '001233331333313333210000',
+          '000113333111133331100000',
+          '000012233333333221000000',
+          '000122233333333222111000',
+          '001222233333333222222100',
+          '001222233333333222211000',
+          '001222233333333222100000',
+          '000122223333332222100000',
+          '000133222222222233100000',
+          '000133111111111133100000',
+          '000011000000000011000000',
+          '000000000000000000000000',
+          '000000000000000000000000',
           '000000000000000000000000'
         ]
       },
       {
-        id: 'orig-dino',
-        category: '原創萌寵·簡單',
+        id: 'orig-dino-24',
+        category: '原創萌寵',
         title: '原創萌寵 - 森林小恐龍',
         palette: {
-          1: ['輪廓深綠', '#1B3B2B'],
-          2: ['恐龍翠綠', '#52B788'],
-          3: ['肚皮嫩黃', '#F4E285'],
-          4: ['背鰭暖橘', '#F28F3B'],
-          5: ['眼白高光', '#FFFFFF']
+          1: ['輪廓深綠', '#1b3a2b'],
+          2: ['鱗甲翠綠', '#52b788'],
+          3: ['肚皮嫩綠', '#b7e4c7'],
+          4: ['背棘橘黃', '#f4a261'],
+          5: ['眼睛純白', '#ffffff']
         },
         rows: [
+          '000000000111111100000000',
+          '000000001222222210000000',
+          '000000012222251221000000',
+          '000000012222211222100000',
+          '000000012222222222210000',
+          '000000012222222111100000',
+          '000000141222222100000000',
+          '000001441222233100000000',
+          '000000112222333310000000',
+          '000001412222333311000000',
+          '000014412222333322100000',
+          '000001122222333311000000',
+          '010014122222333310000000',
+          '121144122222333310000000',
+          '122111222222333310000000',
+          '012222222222333100000000',
+          '001222222222222100000000',
+          '000112221111222100000000',
+          '000012221000122210000000',
+          '000013331000133310000000',
+          '000011111000111110000000',
           '000000000000000000000000',
-          '000000001111111000000000',
-          '000000012222222100000000',
-          '000000122222222210000000',
-          '000001412222152221000000',
-          '000001412222112222100000',
-          '000000122222222222100000',
-          '000001412222222221000000',
-          '000001412222111110000000',
-          '000000122222233100000000',
-          '000001412222333310000000',
-          '000001412222333311100000',
-          '001100122222333322210000',
-          '012210122222333322100000',
-          '012221122222333311000000',
-          '001222222222333310000000',
-          '000122222222333100000000',
-          '000011222222221000000000',
-          '000000122111221000000000',
-          '000000122101221000000000',
-          '000000122101221000000000',
-          '000000155101551000000000',
-          '000000111101111000000000',
+          '000000000000000000000000',
           '000000000000000000000000'
         ]
       },
       {
-        id: 'orig-penguin',
-        category: '原創萌寵·簡單',
+        id: 'orig-penguin-24',
+        category: '原創萌寵',
         title: '原創萌寵 - 圍巾小企鵝',
         palette: {
-          1: ['輪廓藏青', '#1D2D44'],
-          2: ['羽毛海藍', '#3E5C76'],
-          3: ['肚皮雪白', '#FFFFFF'],
-          4: ['嘴腳金橘', '#F4A261'],
-          5: ['圍巾草莓紅', '#E63946']
+          1: ['輪廓深藍', '#1d2d44'],
+          2: ['羽毛靛藍', '#3e5c76'],
+          3: ['肚皮雪白', '#ffffff'],
+          4: ['圍巾珊瑚紅', '#e63946'],
+          5: ['嘴腳金黃', '#ffb703']
         },
         rows: [
           '000000000000000000000000',
           '000000001111111100000000',
           '000000112222222211000000',
           '000001222222222222100000',
-          '000012222222222222210000',
-          '000012233322223332210000',
-          '000012333332233333210000',
-          '000012313333333313210000',
-          '000012333344443333210000',
-          '000012333334433333210000',
-          '000001555555555555100000',
-          '000112555555555555211000',
-          '001222333333355533222100',
-          '012221333333355533122210',
-          '012213333333355533312210',
-          '001113333333333333311100',
-          '000012333333333333210000',
-          '000012233333333332210000',
+          '000012223332233322210000',
+          '000012233133331332210000',
+          '000012233133331332210000',
+          '000012233335533332210000',
+          '000001233355553332100000',
+          '000001444444444444100000',
+          '000014444444444444410000',
+          '000121441333333144121000',
+          '001221441333333122122100',
+          '012221441333333122122210',
+          '012212221333333122212210',
+          '001112223333333322211100',
+          '000012223333333322210000',
           '000001223333333322100000',
           '000000111111111111000000',
-          '000001444100001444100000',
-          '000001444100001444100000',
+          '000001555100001555100000',
           '000001111100001111100000',
+          '000000000000000000000000',
+          '000000000000000000000000',
           '000000000000000000000000'
         ]
       }
@@ -472,7 +1159,7 @@
 
     /**
      * ============================================================================
-     * 2. Web Audio 輕量合成音效引擎 (支援 iPad Safari 解鎖，免外部音檔)
+     * 2. Web Audio 輕量合成音效引擎
      * ============================================================================
      */
     const sfx = {
@@ -536,8 +1223,7 @@
         if (!ctx) return;
         try {
           const now = ctx.currentTime;
-          const notes = [523.25, 659.25, 783.99, 1046.5];
-          notes.forEach((freq, idx) => {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = 'triangle';
@@ -555,10 +1241,7 @@
 
     /**
      * ============================================================================
-     * 3. 色彩難度量化與多階層擴展引擎
-     *    - 簡單 (easy):   5 ~ 8 色
-     *    - 中等 (medium): 9 ~ 16 色
-     *    - 困難 (hard):   17 ~ 24 色
+     * 3. 色彩難度量化與多階層擴展引擎 (簡單 5~8色 / 中等 9~16色 / 困難 17~24色)
      * ============================================================================
      */
     function hexToRgb(hex) {
@@ -587,15 +1270,10 @@
     function parseRowTokens(rowInput) {
       if (Array.isArray(rowInput)) return rowInput.map(Number);
       const str = String(rowInput).trim();
-      if (str.includes(',')) {
-        return str.split(',').map(s => parseInt(s, 10));
-      }
+      if (str.includes(',')) return str.split(',').map(s => parseInt(s, 10));
       return str.split('').map(ch => parseInt(ch, 36));
     }
 
-    /**
-     * 核心：對同一張畫布套用指定難度 ('easy': 5~8色, 'medium': 9~16色, 'hard': 17~24色)
-     */
     function applyDifficultyToGrid(grid, rawPalette, difficulty) {
       const N = grid.length;
       const usedSet = new Set();
@@ -618,7 +1296,7 @@
       const range = diffRanges[difficulty] || diffRanges.easy;
       const currentCount = oldKeys.length;
 
-      // 情況 A：目前色數超過目標難度上限 -> 最遠點色彩聚類壓縮
+      // 情況 A：色數高於目標上限 -> 最遠點色彩聚類
       if (currentCount > range.max) {
         const targetK = range.max;
         const colorInfos = oldKeys.map(k => {
@@ -679,13 +1357,11 @@
         return { grid: newGrid, palette: newPalette };
       }
 
-      // 情況 B：目前色數低於目標難度下限 -> 依幾何受光面細分多層次明暗色階
+      // 情況 B：色數低於目標下限 -> 方向性高光與陰影細分 (最高 24 色)
       if (currentCount < range.min) {
         const targetK = difficulty === 'hard'
-          ? Math.min(24, Math.max(17, currentCount * 3))
-          : (difficulty === 'medium'
-            ? Math.min(16, Math.max(10, currentCount * 2))
-            : Math.min(8, Math.max(5, currentCount)));
+          ? Math.min(24, Math.max(18, currentCount * 3))
+          : Math.min(16, Math.max(10, currentCount * 2));
 
         const freq = {};
         oldKeys.forEach(k => { freq[k] = 0; });
@@ -744,10 +1420,10 @@
             newPalette[nextKey++] = [`${baseName}·深影`, adjustShadeHex(baseHex, -0.26)];
           } else {
             newPalette[nextKey++] = [`${baseName}·極亮`, adjustShadeHex(baseHex, 0.34)];
-            newPalette[nextKey++] = [`${baseName}·高光`, adjustShadeHex(baseHex, 0.16)];
+            newPalette[nextKey++] = [`${baseName}·高光`, adjustShadeHex(baseHex, 0.18)];
             newPalette[nextKey++] = [baseName, baseHex];
             newPalette[nextKey++] = [`${baseName}·陰影`, adjustShadeHex(baseHex, -0.16)];
-            newPalette[nextKey++] = [`${baseName}·深影`, adjustShadeHex(baseHex, -0.32)];
+            newPalette[nextKey++] = [`${baseName}·深影`, adjustShadeHex(baseHex, -0.30)];
           }
         });
 
@@ -780,7 +1456,7 @@
         return { grid: newGrid, palette: newPalette };
       }
 
-      // 情況 C：色數已落在目標區間內 -> 直接連續重新編號保留原色盤
+      // 情況 C：已落在目標區間
       const keyMap = {};
       const newPalette = {};
       oldKeys.forEach((oldKey, idx) => {
@@ -797,7 +1473,6 @@
       const rawRows = rawGrid.length;
       const rawCols = rawGrid[0].length;
 
-      // 找出非零像素的有效邊界並置中對齊
       let minR = rawRows, maxR = 0, minC = rawCols, maxC = 0;
       let hasPixel = false;
       for (let r = 0; r < rawRows; r++) {
@@ -853,9 +1528,6 @@
       };
     }
 
-    /**
-     * 隨機生成對稱像素畫 (支援 16×16 ~ 50×50 與三段難度 5~24 色)
-     */
     function generateRandomArtwork(size, difficulty = 'easy') {
       const themes = [
         { name: '隨機精靈', colors: [['輪廓深紫','#2b2d42'], ['主體珊瑚紅','#ef233c'], ['高光粉橘','#ff9f1c'], ['雙眼碧綠','#2ec4b6'], ['點綴純白','#ffffff'], ['陰影靛藍','#3a0ca3']] },
@@ -880,6 +1552,7 @@
           }
         }
       }
+
       const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
       const withOutline = baseGrid.map(row => [...row]);
       for (let r = 0; r < baseDim; r++) {
@@ -909,20 +1582,16 @@
     }
 
     /**
-     * 將 iPad 相簿圖片轉換為指定難度 (簡單 7色 / 中等 14色 / 困難 24色) 的 N×N 像素塗色關卡
-     * 針對擬真照片優化取樣步距 (28 / 20 / 12) 以保留自然光影漸層
+     * 將相簿圖片轉換為指定難度 (簡單 7色 / 中等 14色 / 困難 24色) 的 N×N 像素塗色關卡
      */
     function convertImageToArtwork(img, targetSize, fileName = '相簿自訂像素畫', difficulty = 'easy') {
       const maxClusters = difficulty === 'easy' ? 7 : (difficulty === 'medium' ? 14 : 24);
-      const step = difficulty === 'hard' ? 12 : (difficulty === 'medium' ? 20 : 28);
-
       const off = document.createElement('canvas');
       off.width = targetSize;
       off.height = targetSize;
       const octx = off.getContext('2d');
       octx.imageSmoothingEnabled = true;
 
-      // 置中裁切正方形
       const minSide = Math.min(img.width, img.height);
       const sx = (img.width - minSide) / 2;
       const sy = (img.height - minSide) / 2;
@@ -930,6 +1599,7 @@
 
       const imgData = octx.getImageData(0, 0, targetSize, targetSize).data;
       const pixels = [];
+      const step = difficulty === 'hard' ? 12 : (difficulty === 'medium' ? 20 : 28);
       for (let i = 0; i < imgData.length; i += 4) {
         const a = imgData[i + 3];
         if (a < 80) {
@@ -1003,34 +1673,130 @@
 
     /**
      * ============================================================================
-     * 4. 應用程式核心狀態與雙層 Canvas 渲染引擎 (支援 Retina DPR 與 60fps 繪製)
+     * 3.5 「我的相簿畫布」本機安全存檔管理器 (含記憶體備援，永不報錯)
+     * ============================================================================
+     */
+    const SAVED_PHOTOS_KEY = 'pixel_workshop_saved_photos_v1';
+    const MAX_SAVED_PHOTOS = 25;
+    let memorySavedPhotos = [];
+
+    function getSavedPhotos() {
+      try {
+        const raw = window.localStorage.getItem(SAVED_PHOTOS_KEY);
+        if (!raw) return memorySavedPhotos;
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          memorySavedPhotos = list;
+          return list;
+        }
+        return memorySavedPhotos;
+      } catch (e) {
+        return memorySavedPhotos;
+      }
+    }
+
+    function writeSavedPhotos(list) {
+      memorySavedPhotos = list;
+      try {
+        window.localStorage.setItem(SAVED_PHOTOS_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function createSquarePhotoDataUrl(img, dim = 140) {
+      const off = document.createElement('canvas');
+      off.width = dim;
+      off.height = dim;
+      const octx = off.getContext('2d');
+      octx.fillStyle = '#ffffff';
+      octx.fillRect(0, 0, dim, dim);
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      octx.drawImage(img, sx, sy, minSide, minSide, 0, 0, dim, dim);
+      return off.toDataURL('image/jpeg', 0.8);
+    }
+
+    function createNewSavedPhotoRecord(art, photoHintDataUrl) {
+      const list = [...getSavedPhotos()];
+      const savedId = 'saved-' + Date.now();
+      const N = art.size;
+      const record = {
+        id: savedId,
+        title: art.title,
+        size: N,
+        difficulty: art.difficulty,
+        palette: art.palette,
+        solution: art.solution,
+        userGrid: Array.from({ length: N }, () => Array(N).fill(0)),
+        bucketsLeft: 3,
+        photoHintDataUrl: photoHintDataUrl || '',
+        updatedAt: Date.now()
+      };
+      list.unshift(record);
+      if (list.length > MAX_SAVED_PHOTOS) {
+        list.length = MAX_SAVED_PHOTOS;
+      }
+      writeSavedPhotos(list);
+      return record;
+    }
+
+    function syncCurrentSavedPhoto() {
+      if (!state.artwork || !String(state.artwork.id).startsWith('saved-')) return;
+      const list = [...getSavedPhotos()];
+      const idx = list.findIndex(item => item.id === state.artwork.id);
+      if (idx === -1) return;
+
+      list[idx].size = state.artwork.size;
+      list[idx].difficulty = state.artwork.difficulty;
+      list[idx].palette = state.artwork.palette;
+      list[idx].solution = state.artwork.solution;
+      list[idx].userGrid = state.userGrid;
+      list[idx].bucketsLeft = state.bucketsLeft;
+      list[idx].updatedAt = Date.now();
+      writeSavedPhotos(list);
+    }
+
+    function deleteSavedPhotoById(savedId) {
+      const list = getSavedPhotos().filter(item => item.id !== savedId);
+      writeSavedPhotos(list);
+      if (state.artwork && state.artwork.id === savedId) {
+        state.customImageObj = null;
+        state.photoHintDataUrl = null;
+        state.currentSpecIndex = 0;
+        loadArtwork(buildScaledArtwork(ARTWORK_SPECS[0], state.canvasSize, state.difficulty));
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. 應用程式核心狀態與雙層 Canvas 渲染引擎
      * ============================================================================
      */
     const state = {
-      canvasSize: 24,            // 預設 24×24，呈現 1:1 銳利像素比例，可調整 16~50
-      difficulty: 'easy',        // 預設為「簡單 (5~8色)」，可隨時切換 'easy' | 'medium' | 'hard'
-      currentSpecIndex: 0,       // 預設開啟第一張「原創萌寵 - 微笑柴犬」
-      customImageObj: null,      // 若使用者匯入相簿照片，儲存原圖供切換尺寸/難度與原圖提示使用
+      canvasSize: 24,
+      difficulty: 'easy',
+      currentSpecIndex: 0,
+      customImageObj: null,
       customImageTitle: '',
-      artwork: null,             // 當前 N×N 關卡物件
-      userGrid: [],              // 玩家塗色狀態 (0=未塗, >0=已塗色號)
-      selectedColor: 1,          // 目前選中色號
-      highlightEnabled: true,    // 高亮提示開關
-      panMode: false,            // 單指模式 (false=畫筆塗色, true=手掌移動縮放)
-      bucketsLeft: 3,            // 油漆桶剩餘次數
+      photoHintDataUrl: null,
+      artwork: null,
+      userGrid: [],
+      selectedColor: 1,
+      highlightEnabled: true,
+      panMode: false,
+      bucketsLeft: 3,
       totalCells: 0,
       filledCells: 0,
       isCompleted: false,
-
-      // 攝影機視角狀態 (縮放與平移)
       zoom: 1,
       minZoom: 0.7,
       maxZoom: 5.5,
       panX: 0,
       panY: 0,
       baseBoardPx: 500,
-
-      // 觸控與筆畫追蹤
       isDrawing: false,
       lastCell: null,
       isPanning: false,
@@ -1038,27 +1804,38 @@
       activeTouches: new Map(),
       lastPinchDist: null,
       lastPinchCenter: null,
-
-      // 圖庫篩選分類
       activeCategory: '全部',
       needsRender: true
     };
 
     const viewportEl = document.getElementById('canvas-viewport');
     const mainCanvas = document.getElementById('main-canvas');
-    const ctx = mainCanvas.getContext('2d', { alpha: false });
+    const ctx = mainCanvas.getContext('2d');
     const minimapCanvas = document.getElementById('minimap-canvas');
     const mctx = minimapCanvas.getContext('2d');
-    const minimapBox = document.getElementById('minimap-box');
     const photoHintBox = document.getElementById('photo-hint-box');
     const photoHintCanvas = document.getElementById('photo-hint-canvas');
     const phctx = photoHintCanvas.getContext('2d');
     const btnTogglePhotoHint = document.getElementById('btn-toggle-photo-hint');
     let photoHintCollapsed = false;
 
-    /**
-     * 更新右上角「原圖提示」預覽小圖（與像素轉換採相同置中正方形裁切，方便玩家對照）
-     */
+    // 防止點擊右上角小地圖或原圖提示時誤觸底層畫布塗色
+    const rightStackEl = document.querySelector('.right-floating-stack');
+    if (rightStackEl) {
+      ['touchstart', 'touchmove', 'touchend', 'mousedown'].forEach(evtName => {
+        rightStackEl.addEventListener(evtName, (e) => e.stopPropagation(), { passive: false });
+      });
+    }
+
+    if (btnTogglePhotoHint) {
+      btnTogglePhotoHint.addEventListener('click', (e) => {
+        e.stopPropagation();
+        photoHintCollapsed = !photoHintCollapsed;
+        photoHintCanvas.classList.toggle('hidden', photoHintCollapsed);
+        btnTogglePhotoHint.textContent = photoHintCollapsed ? '展開' : '收合';
+      });
+    }
+
     function updatePhotoHintPreview() {
       if (state.customImageObj) {
         const img = state.customImageObj;
@@ -1072,12 +1849,17 @@
         phctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
 
         photoHintBox.classList.remove('hidden');
-        photoHintBox.classList.add('flex');
         photoHintCanvas.classList.toggle('hidden', photoHintCollapsed);
         btnTogglePhotoHint.textContent = photoHintCollapsed ? '展開' : '收合';
+      } else if (state.photoHintDataUrl) {
+        const img = new Image();
+        img.onload = () => {
+          state.customImageObj = img;
+          updatePhotoHintPreview();
+        };
+        img.src = state.photoHintDataUrl;
       } else {
         photoHintBox.classList.add('hidden');
-        photoHintBox.classList.remove('flex');
       }
     }
 
@@ -1085,29 +1867,38 @@
     function showToast(msg) {
       const el = document.getElementById('toast-msg');
       el.textContent = msg;
-      el.classList.remove('opacity-0');
+      el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('opacity-0'), 1800);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
     }
 
-    /**
-     * 載入指定關卡物件並重設玩家進度與視角
-     */
-    function loadArtwork(art) {
+    function loadArtwork(art, options = {}) {
       state.artwork = art;
       const N = art.size;
-      state.userGrid = Array.from({ length: N }, () => Array(N).fill(0));
-      state.bucketsLeft = 3;
-      state.isCompleted = false;
+      const hasSavedGrid = options.savedUserGrid &&
+        Array.isArray(options.savedUserGrid) &&
+        options.savedUserGrid.length === N;
+
+      state.userGrid = hasSavedGrid
+        ? options.savedUserGrid.map(row => [...row])
+        : Array.from({ length: N }, () => Array(N).fill(0));
+      state.bucketsLeft = typeof options.savedBucketsLeft === 'number' ? options.savedBucketsLeft : 3;
 
       let total = 0;
+      let filled = 0;
       for (let r = 0; r < N; r++) {
         for (let c = 0; c < N; c++) {
-          if (art.solution[r][c] > 0) total++;
+          if (art.solution[r][c] > 0) {
+            total++;
+            if (state.userGrid[r][c] === art.solution[r][c]) {
+              filled++;
+            }
+          }
         }
       }
       state.totalCells = total;
-      state.filledCells = 0;
+      state.filledCells = filled;
+      state.isCompleted = total > 0 && filled >= total;
 
       const colorKeys = Object.keys(art.palette).map(Number);
       state.selectedColor = colorKeys.length > 0 ? colorKeys[0] : 1;
@@ -1124,15 +1915,15 @@
       state.needsRender = true;
     }
 
-    /**
-     * 重新依目前的畫布尺寸與難度建構當前畫布
-     */
     function rebuildCurrentArtwork() {
       const size = state.canvasSize;
       const diff = state.difficulty;
       if (state.customImageObj) {
+        const prevId = state.artwork && String(state.artwork.id).startsWith('saved-') ? state.artwork.id : null;
         const art = convertImageToArtwork(state.customImageObj, size, state.customImageTitle, diff);
+        if (prevId) art.id = prevId;
         loadArtwork(art);
+        syncCurrentSavedPhoto();
       } else if (state.currentSpecIndex === -1) {
         loadArtwork(generateRandomArtwork(size, diff));
       } else {
@@ -1141,9 +1932,6 @@
       }
     }
 
-    /**
-     * 切換同一張畫布的難易度 ('easy' | 'medium' | 'hard')
-     */
     function changeDifficulty(newDiff) {
       state.difficulty = newDiff;
       const diffLabels = {
@@ -1151,19 +1939,15 @@
         medium: '中等 (9~16色)',
         hard: '困難 (17~24色)'
       };
-      const diffColors = {
-        easy: 'border-[#2d6a4f] bg-[#2d6a4f] text-white',
-        medium: 'border-[#d97706] bg-[#d97706] text-white',
-        hard: 'border-[#c9184a] bg-[#c9184a] text-white'
+      const activeClasses = {
+        easy: 'diff-btn active-easy',
+        medium: 'diff-btn active-medium',
+        hard: 'diff-btn active-hard'
       };
 
       document.querySelectorAll('.diff-btn').forEach(btn => {
         const d = btn.dataset.diff;
-        if (d === newDiff) {
-          btn.className = `diff-btn min-h-[36px] px-2.5 rounded-xl text-xs font-black border transition cursor-pointer ${diffColors[d]}`;
-        } else {
-          btn.className = 'diff-btn min-h-[36px] px-2.5 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] text-[#3d352e] transition cursor-pointer';
-        }
+        btn.className = d === newDiff ? activeClasses[d] : 'diff-btn';
       });
 
       const modalDiffText = document.getElementById('modal-diff-text');
@@ -1174,9 +1958,6 @@
       showToast(`已切換為「${diffLabels[newDiff]}」，目前共 ${count} 色`);
     }
 
-    /**
-     * 切換畫布尺寸 (16×16 ~ 50×50)
-     */
     function changeCanvasSize(newSize) {
       const clamped = Math.max(16, Math.min(50, parseInt(newSize, 10) || 24));
       state.canvasSize = clamped;
@@ -1188,28 +1969,23 @@
 
       document.querySelectorAll('.size-preset-btn').forEach(btn => {
         const s = parseInt(btn.dataset.size, 10);
-        if (s === clamped) {
-          btn.className = 'size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#3d352e] bg-[#3d352e] text-white transition cursor-pointer';
-        } else {
-          btn.className = 'size-preset-btn min-h-[34px] px-2 rounded-xl text-xs font-bold border border-[#dcd2c0] bg-white hover:bg-[#f4efe6] text-[#3d352e] transition cursor-pointer';
-        }
+        btn.className = s === clamped ? 'size-preset-btn active' : 'size-preset-btn';
       });
 
       rebuildCurrentArtwork();
     }
 
-    /**
-     * 調整主畫布視網膜解析度 (DPR) 與基礎棋盤尺寸
-     */
     function resizeCanvasViewport() {
       const rect = viewportEl.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      mainCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      mainCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const w = Math.max(200, rect.width || window.innerWidth);
+      const h = Math.max(200, rect.height || (window.innerHeight - 160));
+      mainCanvas.width = Math.floor(w * dpr);
+      mainCanvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const minDim = Math.min(rect.width, rect.height);
-      state.baseBoardPx = Math.max(240, minDim - 36);
+      const minDim = Math.min(w, h);
+      state.baseBoardPx = Math.max(220, minDim - 36);
       state.needsRender = true;
     }
 
@@ -1269,9 +2045,6 @@
       }
     }
 
-    /**
-     * 油漆桶連通區域一鍵填色
-     */
     function applyBucketFill(startR, startC) {
       if (state.bucketsLeft <= 0) {
         showToast('本關油漆桶次數已用完！');
@@ -1329,9 +2102,6 @@
       }
     }
 
-    /**
-     * 每次塗色後更新進度、檢查單色是否完成並自動切換下一色、判斷是否過關
-     */
     function afterPaintCheck() {
       updateProgressUI();
       updatePaletteCompletionBadges();
@@ -1369,6 +2139,8 @@
         sfx.playVictory();
         setTimeout(() => showVictoryModal(), 320);
       }
+
+      syncCurrentSavedPhoto();
     }
 
     function updateProgressUI() {
@@ -1378,15 +2150,17 @@
 
     /**
      * ============================================================================
-     * 6. 雙層 Canvas 渲染主迴圈 (主畫布 + 視野裁剪 + 參考線 + 右上角小地圖)
+     * 6. 雙層 Canvas 渲染主迴圈
      * ============================================================================
      */
     function getBoardGeometry() {
       const rect = viewportEl.getBoundingClientRect();
+      const viewW = rect.width || window.innerWidth;
+      const viewH = rect.height || (window.innerHeight - 160);
       const boardPx = state.baseBoardPx * state.zoom;
-      const originX = (rect.width - boardPx) / 2 + state.panX;
-      const originY = (rect.height - boardPx) / 2 + state.panY;
-      return { viewW: rect.width, viewH: rect.height, boardPx, originX, originY };
+      const originX = (viewW - boardPx) / 2 + state.panX;
+      const originY = (viewH - boardPx) / 2 + state.panY;
+      return { viewW, viewH, boardPx, originX, originY };
     }
 
     function screenToCell(clientX, clientY) {
@@ -1407,11 +2181,9 @@
       const N = state.artwork.size;
       const cellPx = boardPx / N;
 
-      // 1. 清空背景
       ctx.fillStyle = '#f7f3eb';
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // 2. 繪製棋盤白紙底板與外陰影
       ctx.save();
       ctx.shadowColor = 'rgba(61, 53, 46, 0.14)';
       ctx.shadowBlur = 18;
@@ -1420,15 +2192,14 @@
       ctx.fillRect(originX, originY, boardPx, boardPx);
       ctx.restore();
 
-      // 3. 視野裁剪計算：僅繪製螢幕內看得到的格子範圍
       const startCol = Math.max(0, Math.floor(-originX / cellPx));
       const endCol = Math.min(N - 1, Math.ceil((viewW - originX) / cellPx));
       const startRow = Math.max(0, Math.floor(-originY / cellPx));
       const endRow = Math.min(N - 1, Math.ceil((viewH - originY) / cellPx));
 
-      const showNumbers = cellPx >= 13.5 && !state.isCompleted;
+      const showNumbers = cellPx >= 12 && !state.isCompleted;
       if (showNumbers) {
-        ctx.font = `800 ${Math.max(9, Math.floor(cellPx * 0.52))}px Inter, sans-serif`;
+        ctx.font = `800 ${Math.max(9, Math.floor(cellPx * 0.52))}px -apple-system, BlinkMacSystemFont, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
       }
@@ -1443,9 +2214,8 @@
           if (solColor === 0) {
             ctx.fillStyle = (r + c) % 2 === 0 ? '#faf7f2' : '#f4efe6';
             ctx.fillRect(x, y, cellPx + 0.4, cellPx + 0.4);
-          } else if (userColor > 0) {
-            const hex = state.artwork.palette[userColor][1];
-            ctx.fillStyle = hex;
+          } else if (userColor > 0 && state.artwork.palette[userColor]) {
+            ctx.fillStyle = state.artwork.palette[userColor][1];
             ctx.fillRect(x, y, cellPx + 0.5, cellPx + 0.5);
           } else {
             const isHighlighted = state.highlightEnabled && solColor === state.selectedColor;
@@ -1460,7 +2230,6 @@
         }
       }
 
-      // 4. 繪製格線與每 10 格加粗參考線
       if (!state.isCompleted && cellPx >= 5) {
         ctx.beginPath();
         ctx.strokeStyle = 'rgba(61, 53, 46, 0.14)';
@@ -1499,7 +2268,6 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(originX, originY, boardPx, boardPx);
 
-      // 5. 繪製右上角即時小地圖
       renderMinimap(viewW, viewH, boardPx, originX, originY);
     }
 
@@ -1516,7 +2284,7 @@
           const sol = state.artwork.solution[r][c];
           if (sol === 0) continue;
           const usr = state.userGrid[r][c];
-          if (usr > 0) {
+          if (usr > 0 && state.artwork.palette[usr]) {
             mctx.fillStyle = state.artwork.palette[usr][1];
             mctx.fillRect(c * mCell, r * mCell, mCell + 0.3, mCell + 0.3);
           } else {
@@ -1710,13 +2478,6 @@
 
     viewportEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // 防止點擊右上角浮動卡片（小地圖、原圖提示）時誤觸底層畫布塗色
-    ['touchstart', 'mousedown', 'wheel'].forEach(evtName => {
-      minimapBox.addEventListener(evtName, (e) => e.stopPropagation());
-      photoHintBox.addEventListener(evtName, (e) => e.stopPropagation());
-    });
-
-    // 點擊右上角小地圖快速定位視野中心
     minimapCanvas.addEventListener('click', (e) => {
       const rect = minimapCanvas.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
@@ -1728,16 +2489,9 @@
       state.needsRender = true;
     });
 
-    // 切換「原圖提示」收合／展開
-    btnTogglePhotoHint.addEventListener('click', () => {
-      photoHintCollapsed = !photoHintCollapsed;
-      photoHintCanvas.classList.toggle('hidden', photoHintCollapsed);
-      btnTogglePhotoHint.textContent = photoHintCollapsed ? '展開' : '收合';
-    });
-
     /**
      * ============================================================================
-     * 8. 底部調色盤 UI、圖庫抽屜 UI 與控制列互動綁定
+     * 8. 底部調色盤 UI、圖庫與「我的相簿」存檔庫 UI
      * ============================================================================
      */
     function isLightHex(hex) {
@@ -1762,12 +2516,10 @@
         btn.type = 'button';
         btn.dataset.colorKey = key;
         btn.title = `${key}: ${name}`;
-        btn.className = `palette-btn relative min-w-[46px] min-h-[46px] rounded-2xl font-black text-base flex items-center justify-center shrink-0 transition-transform cursor-pointer ${
-          isSelected ? 'scale-110 ring-4 ring-[#3d352e] shadow-md z-10' : 'opacity-90 hover:opacity-100 border-2 border-black/15'
-        }`;
+        btn.className = isSelected ? 'palette-btn selected' : 'palette-btn';
         btn.style.backgroundColor = hex;
         btn.style.color = textColor;
-        btn.innerHTML = `<span>${key}</span><span class="done-check hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#2d6a4f] text-white text-[11px] flex items-center justify-center shadow-xs">✓</span>`;
+        btn.innerHTML = `<span>${key}</span><span class="done-check hidden">✓</span>`;
 
         btn.addEventListener('click', () => selectColor(key));
         container.appendChild(btn);
@@ -1782,10 +2534,10 @@
       document.querySelectorAll('.palette-btn').forEach(btn => {
         const k = parseInt(btn.dataset.colorKey, 10);
         if (k === key) {
-          btn.className = 'palette-btn relative min-w-[46px] min-h-[46px] rounded-2xl font-black text-base flex items-center justify-center shrink-0 transition-transform cursor-pointer scale-110 ring-4 ring-[#3d352e] shadow-md z-10';
+          btn.classList.add('selected');
           btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
         } else {
-          btn.className = 'palette-btn relative min-w-[46px] min-h-[46px] rounded-2xl font-black text-base flex items-center justify-center shrink-0 transition-transform cursor-pointer opacity-90 hover:opacity-100 border-2 border-black/15';
+          btn.classList.remove('selected');
         }
       });
     }
@@ -1807,10 +2559,10 @@
         const check = btn.querySelector('.done-check');
         if (remainingMap[k] === 0) {
           check.classList.remove('hidden');
-          btn.classList.add('opacity-50');
+          btn.classList.add('completed');
         } else {
           check.classList.add('hidden');
-          btn.classList.remove('opacity-50');
+          btn.classList.remove('completed');
         }
       });
     }
@@ -1819,58 +2571,176 @@
       bucketToolActive = typeof forceState === 'boolean' ? forceState : !bucketToolActive;
       const btn = document.getElementById('btn-bucket');
       if (bucketToolActive) {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#3d85c6] bg-[#3d85c6] text-white active:scale-95 transition cursor-pointer';
+        btn.className = 'pill-btn btn-blue';
         showToast('油漆桶啟動：請點擊畫布上任一區域一鍵填色');
       } else {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#dcd2c0] bg-white hover:bg-[#fcfaf5] text-[#3d352e] active:scale-95 transition cursor-pointer';
+        btn.className = 'pill-btn';
       }
     }
 
-    /**
-     * 動態渲染圖庫視窗與縮圖預覽
-     */
+    let pendingDeleteSavedId = null;
+
     function renderGalleryModal() {
       const tabsEl = document.getElementById('category-tabs');
       const gridEl = document.getElementById('gallery-grid');
       const titleEl = document.getElementById('gallery-modal-title');
-      if (titleEl) titleEl.textContent = `原創像素圖庫 (共 ${ARTWORK_SPECS.length} 張)`;
+      const savedPhotos = getSavedPhotos();
+      const totalItemsCount = savedPhotos.length + ARTWORK_SPECS.length;
+      if (titleEl) titleEl.textContent = `像素圖庫與我的相簿 (共 ${totalItemsCount} 張)`;
 
+      const categories = ['全部'];
+      if (savedPhotos.length > 0) categories.push('我的相簿');
       const uniqueCats = Array.from(new Set(ARTWORK_SPECS.map(a => a.category)));
-      const categories = ['全部', ...uniqueCats];
+      categories.push(...uniqueCats);
       if (!categories.includes(state.activeCategory)) state.activeCategory = '全部';
 
       tabsEl.innerHTML = '';
       categories.forEach(cat => {
-        const count = cat === '全部' ? ARTWORK_SPECS.length : ARTWORK_SPECS.filter(a => a.category === cat).length;
+        const count = cat === '全部'
+          ? totalItemsCount
+          : (cat === '我的相簿' ? savedPhotos.length : ARTWORK_SPECS.filter(a => a.category === cat).length);
         const isActive = state.activeCategory === cat;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `min-h-[40px] px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer ${
-          isActive ? 'bg-[#3d352e] text-white shadow-xs' : 'bg-[#f4efe6] text-[#5c5146] hover:bg-[#e8e0d2]'
-        }`;
+        btn.className = isActive ? 'tab-btn active' : 'tab-btn';
         btn.textContent = `${cat} (${count})`;
         btn.addEventListener('click', () => {
           state.activeCategory = cat;
+          pendingDeleteSavedId = null;
           renderGalleryModal();
         });
         tabsEl.appendChild(btn);
       });
 
       gridEl.innerHTML = '';
+
+      // 1. 渲染「我的相簿」存檔
+      if (state.activeCategory === '全部' || state.activeCategory === '我的相簿') {
+        savedPhotos.forEach(savedItem => {
+          const card = document.createElement('div');
+          card.className = 'gallery-card saved-card';
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          const isConfirming = pendingDeleteSavedId === savedItem.id;
+          delBtn.className = isConfirming ? 'del-saved-btn confirming' : 'del-saved-btn';
+          delBtn.title = '刪除此相簿存檔';
+          delBtn.textContent = isConfirming ? '確認刪除?' : '✕';
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (pendingDeleteSavedId === savedItem.id) {
+              deleteSavedPhotoById(savedItem.id);
+              pendingDeleteSavedId = null;
+              renderGalleryModal();
+              showToast('已刪除該相簿存檔');
+            } else {
+              pendingDeleteSavedId = savedItem.id;
+              renderGalleryModal();
+            }
+          });
+          card.appendChild(delBtn);
+
+          const thumb = document.createElement('canvas');
+          thumb.width = 96;
+          thumb.height = 96;
+          const tctx = thumb.getContext('2d');
+          const N = savedItem.size;
+          const cell = 96 / N;
+
+          let total = 0;
+          let realDone = 0;
+          for (let r = 0; r < N; r++) {
+            for (let c = 0; c < N; c++) {
+              const val = savedItem.solution[r][c];
+              if (val > 0 && savedItem.palette[val]) {
+                total++;
+                if (savedItem.userGrid && savedItem.userGrid[r] && savedItem.userGrid[r][c] === val) {
+                  realDone++;
+                }
+              }
+            }
+          }
+
+          for (let r = 0; r < N; r++) {
+            for (let c = 0; c < N; c++) {
+              const val = savedItem.solution[r][c];
+              if (val > 0 && savedItem.palette[val]) {
+                const isFilled = savedItem.userGrid && savedItem.userGrid[r] && savedItem.userGrid[r][c] === val;
+                tctx.fillStyle = (realDone === 0 || isFilled) ? savedItem.palette[val][1] : '#e6dfd3';
+                tctx.fillRect(c * cell, r * cell, cell + 0.4, cell + 0.4);
+              }
+            }
+          }
+
+          const pct = total > 0 ? Math.round((realDone / total) * 100) : 0;
+
+          const badge = document.createElement('span');
+          badge.className = 'card-badge';
+          badge.style.background = 'rgba(242,204,143,0.45)';
+          badge.style.color = '#6b4f1d';
+          badge.textContent = `我的相簿 · ${Object.keys(savedItem.palette).length}色 · ${pct}%`;
+
+          const title = document.createElement('div');
+          title.className = 'card-title';
+          title.textContent = savedItem.title;
+
+          card.appendChild(thumb);
+          card.appendChild(badge);
+          card.appendChild(title);
+
+          card.addEventListener('click', () => {
+            pendingDeleteSavedId = null;
+            state.currentSpecIndex = -2;
+            state.customImageObj = null;
+            state.customImageTitle = savedItem.title;
+            state.photoHintDataUrl = savedItem.photoHintDataUrl || null;
+            photoHintCollapsed = false;
+
+            state.canvasSize = savedItem.size;
+            state.difficulty = savedItem.difficulty || 'easy';
+            document.getElementById('size-badge').textContent = `${savedItem.size}×${savedItem.size}`;
+            document.getElementById('modal-size-text').textContent = `${savedItem.size}×${savedItem.size}`;
+            const sliderEl = document.getElementById('size-slider');
+            if (sliderEl) sliderEl.value = savedItem.size;
+
+            loadArtwork(
+              {
+                id: savedItem.id,
+                category: '我的相簿',
+                title: savedItem.title,
+                size: savedItem.size,
+                difficulty: savedItem.difficulty,
+                palette: savedItem.palette,
+                solution: savedItem.solution
+              },
+              {
+                savedUserGrid: savedItem.userGrid,
+                savedBucketsLeft: savedItem.bucketsLeft
+              }
+            );
+
+            document.getElementById('gallery-modal').classList.add('hidden');
+            showToast(`已載入「${savedItem.title}」（進度 ${pct}%）`);
+          });
+
+          gridEl.appendChild(card);
+        });
+      }
+
+      // 2. 渲染內建原創畫布
       const filtered = state.activeCategory === '全部'
         ? ARTWORK_SPECS
-        : ARTWORK_SPECS.filter(a => a.category === state.activeCategory);
+        : (state.activeCategory === '我的相簿' ? [] : ARTWORK_SPECS.filter(a => a.category === state.activeCategory));
 
       filtered.forEach(spec => {
         const globalIdx = ARTWORK_SPECS.indexOf(spec);
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'bg-white hover:bg-[#fffdf9] border-2 border-[#e2d9c8] hover:border-[#e07a5f] rounded-2xl p-3 flex flex-col items-center gap-2 transition active:scale-95 shadow-xs cursor-pointer text-left';
+        card.className = 'gallery-card';
 
         const thumb = document.createElement('canvas');
         thumb.width = 96;
         thumb.height = 96;
-        thumb.className = 'rounded-xl bg-[#faf7f2] border border-[#efe9dc]';
         const tctx = thumb.getContext('2d');
         const previewArt = buildScaledArtwork(spec, 24, state.difficulty);
         const rows = previewArt.size;
@@ -1887,11 +2757,11 @@
         }
 
         const badge = document.createElement('span');
-        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#efe9dc] text-[#6b5f52]';
+        badge.className = 'card-badge';
         badge.textContent = `${spec.category} · ${Object.keys(previewArt.palette).length}色`;
 
         const title = document.createElement('div');
-        title.className = 'text-xs font-black text-[#3d352e] text-center line-clamp-1 w-full';
+        title.className = 'card-title';
         title.textContent = spec.title.replace(/^[^-]+-\s*/, '');
 
         card.appendChild(thumb);
@@ -1899,11 +2769,12 @@
         card.appendChild(title);
 
         card.addEventListener('click', () => {
+          pendingDeleteSavedId = null;
           state.customImageObj = null;
+          state.photoHintDataUrl = null;
           state.currentSpecIndex = globalIdx;
           loadArtwork(buildScaledArtwork(spec, state.canvasSize, state.difficulty));
           document.getElementById('gallery-modal').classList.add('hidden');
-          document.getElementById('gallery-modal').classList.remove('flex');
         });
 
         gridEl.appendChild(card);
@@ -1924,7 +2795,7 @@
       for (let r = 0; r < N; r++) {
         for (let c = 0; c < N; c++) {
           const val = state.artwork.solution[r][c];
-          if (val > 0) {
+          if (val > 0 && state.artwork.palette[val]) {
             vctx.fillStyle = state.artwork.palette[val][1];
             vctx.fillRect(c * cell, r * cell, cell + 0.4, cell + 0.4);
           }
@@ -1932,25 +2803,23 @@
       }
 
       modal.classList.remove('hidden');
-      modal.classList.add('flex');
     }
 
-    // 綁定所有按鈕事件
+    // =========================================================================
+    // 9. 按鈕與彈窗事件綁定
+    // =========================================================================
     document.getElementById('btn-open-gallery').addEventListener('click', () => {
       renderGalleryModal();
-      const modal = document.getElementById('gallery-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      document.getElementById('gallery-modal').classList.remove('hidden');
     });
 
     document.getElementById('btn-close-gallery').addEventListener('click', () => {
-      const modal = document.getElementById('gallery-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      document.getElementById('gallery-modal').classList.add('hidden');
     });
 
     document.getElementById('btn-random-art').addEventListener('click', () => {
       state.customImageObj = null;
+      state.photoHintDataUrl = null;
       state.currentSpecIndex = -1;
       loadArtwork(generateRandomArtwork(state.canvasSize, state.difficulty));
       const count = Object.keys(state.artwork.palette).length;
@@ -1960,22 +2829,27 @@
     document.getElementById('photo-upload').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      // 若從圖庫視窗觸發匯入，自動關閉圖庫視窗回到畫布
-      const galleryModal = document.getElementById('gallery-modal');
-      if (galleryModal) {
-        galleryModal.classList.add('hidden');
-        galleryModal.classList.remove('flex');
-      }
+      document.getElementById('gallery-modal').classList.add('hidden');
+
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
           state.customImageObj = img;
           state.customImageTitle = file.name;
+          state.currentSpecIndex = -2;
           photoHintCollapsed = false;
-          loadArtwork(convertImageToArtwork(img, state.canvasSize, file.name, state.difficulty));
+
+          const hintDataUrl = createSquarePhotoDataUrl(img, 140);
+          state.photoHintDataUrl = hintDataUrl;
+
+          const convertedArt = convertImageToArtwork(img, state.canvasSize, file.name, state.difficulty);
+          const savedRecord = createNewSavedPhotoRecord(convertedArt, hintDataUrl);
+          convertedArt.id = savedRecord.id;
+
+          loadArtwork(convertedArt);
           const count = Object.keys(state.artwork.palette).length;
-          showToast(`已將相簿照片轉換為 ${state.canvasSize}×${state.canvasSize}（${count} 色）像素畫！`);
+          showToast(`已轉換並存入「我的相簿」（${state.canvasSize}×${state.canvasSize} · ${count} 色）！`);
         };
         img.src = ev.target.result;
       };
@@ -2021,13 +2895,13 @@
       const panIcon = document.getElementById('icon-mode-pan');
 
       if (state.panMode) {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#e07a5f] bg-[#e07a5f] text-white shadow-xs active:scale-95 transition cursor-pointer';
+        btn.className = 'pill-btn btn-coral';
         label.textContent = '移動縮放';
         brushIcon.classList.add('hidden');
         panIcon.classList.remove('hidden');
         showToast('單指拖曳可移動畫布（Apple Pencil 仍可直接塗色）');
       } else {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#3d352e] bg-[#3d352e] text-white shadow-xs active:scale-95 transition cursor-pointer';
+        btn.className = 'pill-btn btn-dark';
         label.textContent = '畫筆塗色';
         brushIcon.classList.remove('hidden');
         panIcon.classList.add('hidden');
@@ -2039,11 +2913,7 @@
       state.highlightEnabled = !state.highlightEnabled;
       state.needsRender = true;
       const btn = document.getElementById('btn-highlight');
-      if (state.highlightEnabled) {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#e07a5f] bg-[#e07a5f]/15 text-[#c85a3d] active:scale-95 transition cursor-pointer';
-      } else {
-        btn.className = 'min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl font-extrabold text-xs sm:text-sm border-2 border-[#dcd2c0] bg-white text-[#7a6e60] active:scale-95 transition cursor-pointer';
-      }
+      btn.className = state.highlightEnabled ? 'pill-btn btn-highlight-on' : 'pill-btn';
     });
 
     document.getElementById('btn-bucket').addEventListener('click', () => {
@@ -2056,30 +2926,110 @@
 
     document.getElementById('btn-clear').addEventListener('click', () => {
       loadArtwork(state.artwork);
+      syncCurrentSavedPhoto();
       showToast('已清空進度，重新開始塗色！');
     });
 
     document.getElementById('btn-victory-next').addEventListener('click', () => {
       document.getElementById('victory-modal').classList.add('hidden');
-      document.getElementById('victory-modal').classList.remove('flex');
       state.customImageObj = null;
-      state.currentSpecIndex = (state.currentSpecIndex + 1) % ARTWORK_SPECS.length;
+      state.photoHintDataUrl = null;
+      state.currentSpecIndex = state.currentSpecIndex >= 0
+        ? (state.currentSpecIndex + 1) % ARTWORK_SPECS.length
+        : 0;
       loadArtwork(buildScaledArtwork(ARTWORK_SPECS[state.currentSpecIndex], state.canvasSize, state.difficulty));
     });
 
     document.getElementById('btn-victory-close').addEventListener('click', () => {
       document.getElementById('victory-modal').classList.add('hidden');
-      document.getElementById('victory-modal').classList.remove('flex');
+    });
+
+    document.getElementById('btn-offline-guide').addEventListener('click', () => {
+      const savedCount = getSavedPhotos().length;
+      document.getElementById('storage-usage-text').textContent = `已存 ${savedCount} / ${MAX_SAVED_PHOTOS} 張`;
+      document.getElementById('offline-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-close-offline').addEventListener('click', () => {
+      document.getElementById('offline-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-confirm-offline').addEventListener('click', () => {
+      document.getElementById('offline-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-download-sw').addEventListener('click', () => {
+      const swCode = [
+        "const CACHE_NAME = 'pixel-workshop-alpha-v1-4-1';",
+        "const CORE_ASSETS = ['./', './index.html'];",
+        "",
+        "self.addEventListener('install', (event) => {",
+        "  event.waitUntil(",
+        "    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())",
+        "  );",
+        "});",
+        "",
+        "self.addEventListener('activate', (event) => {",
+        "  event.waitUntil(",
+        "    caches.keys().then((keys) => Promise.all(",
+        "      keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))",
+        "    )).then(() => self.clients.claim())",
+        "  );",
+        "});",
+        "",
+        "self.addEventListener('fetch', (event) => {",
+        "  if (event.request.method !== 'GET') return;",
+        "  event.respondWith(",
+        "    caches.match(event.request).then((cached) => {",
+        "      const fetchPromise = fetch(event.request).then((networkResp) => {",
+        "        if (networkResp && networkResp.status === 200) {",
+        "          const clone = networkResp.clone();",
+        "          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));",
+        "        }",
+        "        return networkResp;",
+        "      }).catch(() => cached);",
+        "      return cached || fetchPromise;",
+        "    })",
+        "  );",
+        "});"
+      ].join('\n');
+
+      const blob = new Blob([swCode], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sw.js';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已下載 sw.js，請上傳至 GitHub 專案根目錄！');
     });
 
     window.addEventListener('resize', resizeCanvasViewport);
 
-    // 啟動遊戲 (預設為簡單 5~8 色難度、24×24 的「原創萌寵 - 微笑柴犬」)
-    window.onload = function () {
+    // 立即初始化（不依賴 window.onload，確保在任何瀏覽器環境都能第一時間繪出畫布）
+    function bootApp() {
       resizeCanvasViewport();
       changeCanvasSize(24);
+      renderMainAndMinimap();
       requestAnimationFrame(renderLoop);
-    };
+
+      try {
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+          navigator.serviceWorker.register('./sw.js').then(() => {
+            const dot = document.getElementById('offline-status-dot');
+            if (dot) dot.classList.add('online-ready');
+          }).catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
   </script>
 </body>
 </html>
