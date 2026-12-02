@@ -2,7 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <!--
-    像素塗色工坊 alpha_v1.4.1 (100% 獨立離線單一檔案版)
+    像素塗色工坊 alpha_v1.8.0 (100% 獨立離線單一檔案版)
+    v1.8.0 更新：新增「聖誕節」主題畫布（聖誕老公公、聖誕樹、聖誕襪，32×32 中等細節 11 色）
+    v1.7.0 優化：存檔防抖(解決連續塗色卡頓)、復原(Undo)、定位提示、BFS 油漆桶 O(n)、移除重複滑鼠監聽、錯色點擊提示
     專為 iPad Safari 與 Apple Pencil 打造的數字像素塗色遊戲
     修正重點：
     1. 零外部 CDN 依賴，完全內建現代 CSS，離線與飛航模式 100% 正常排版
@@ -14,7 +16,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="像素塗色工坊" />
-  <title>像素塗色工坊 alpha_v1.5.0</title>
+  <title>像素塗色工坊 alpha_v1.8.0</title>
   <style>
     /* =========================================================================
        1. 全域重置與色彩設計系統 (零外部依賴，100% 離線相容)
@@ -760,6 +762,35 @@
       padding-left: 18px;
     }
 
+    .backup-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    .backup-actions .pill-btn {
+      flex: 1;
+      min-width: 130px;
+      min-height: 38px;
+      font-size: 12px;
+      padding: 6px 10px;
+    }
+
+    .album-backup-bar {
+      padding: 8px 16px;
+      background: #f7f3eb;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
     code {
       background: #efe9dc;
       padding: 1px 5px;
@@ -779,6 +810,8 @@
         max-width: 135px;
       }
     }
+      .pill-btn:disabled { opacity: 0.38; cursor: default; }
+    .pill-btn:disabled:active { transform: none; }
   </style>
 </head>
 <body>
@@ -792,7 +825,7 @@
       <div class="group-inline">
         <div class="brand-pill">
           <span>像素塗色工坊</span>
-          <span class="version-badge">alpha_v1.5.0</span>
+          <span class="version-badge">alpha_v1.8.0</span>
         </div>
 
         <button id="btn-open-gallery" type="button" class="pill-btn">
@@ -823,14 +856,26 @@
           <span class="hide-mobile">隨機生成</span>
         </button>
 
+        <button id="btn-undo" type="button" class="pill-btn pill-btn-icon" title="復原上一筆 (Ctrl/⌘+Z)" aria-label="復原" disabled>
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+          </svg>
+        </button>
+
+        <button id="btn-hint" type="button" class="pill-btn pill-btn-icon" title="提示：定位下一格未塗色" aria-label="提示">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="6" /><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+          </svg>
+        </button>
+
         <div class="progress-pill">
           <span class="status-dot"></span>
           <span id="progress-text" class="tabular-nums">0%</span>
         </div>
 
-        <button id="btn-offline-guide" type="button" class="pill-btn" title="離線存取設定與本機存檔空間">
+        <button id="btn-offline-guide" type="button" class="pill-btn" title="離線存取與相簿備份還原">
           <span id="offline-status-dot" class="status-dot"></span>
-          <span class="hide-mobile">離線設定</span>
+          <span class="hide-mobile">離線與備份</span>
         </button>
 
         <button id="btn-sound" type="button" class="pill-btn pill-btn-icon" title="切換合成音效">
@@ -972,6 +1017,16 @@
       </div>
 
       <div id="category-tabs" class="category-tabs"></div>
+
+      <!-- 我的相簿專屬快捷備份列（切換至「我的相簿」頁籤時顯示） -->
+      <div id="album-backup-bar" class="album-backup-bar hidden">
+        <span>定期匯出備份檔，換裝置或清除瀏覽器也不怕遺失進度</span>
+        <div class="group-inline">
+          <button id="btn-gallery-export" type="button" class="pill-btn btn-dark" style="min-height:34px; font-size:12px; padding:4px 10px;">一鍵匯出全部備份</button>
+          <label for="backup-upload" class="pill-btn" style="min-height:34px; font-size:12px; padding:4px 10px;">一鍵還原備份檔</label>
+        </div>
+      </div>
+
       <div id="gallery-grid" class="gallery-grid"></div>
     </div>
   </div>
@@ -992,24 +1047,29 @@
   </div>
 
   <!-- =====================================================================
-       離線存取與本機存檔設定視窗 (Offline Modal)
+       離線存取與相簿備份設定視窗 (Offline & Backup Modal)
        ===================================================================== -->
   <div id="offline-modal" class="modal-backdrop hidden">
     <div class="modal-panel modal-sm">
       <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e2d9c8; padding-bottom:10px;">
         <div>
-          <h3 style="margin:0; font-size:17px; font-weight:900;">離線存取與本機存檔</h3>
-          <p style="margin:2px 0 0 0; font-size:11px; font-weight:700; color:#7a6e60;">讓 iPad 在飛航模式或無網路時也能開啟遊玩</p>
+          <h3 style="margin:0; font-size:17px; font-weight:900;">離線存取與相簿備份</h3>
+          <p style="margin:2px 0 0 0; font-size:11px; font-weight:700; color:#7a6e60;">備份還原您的相簿畫布，或啟用 iPad 離線遊玩</p>
         </div>
         <button id="btn-close-offline" type="button" class="pill-btn pill-btn-icon">✕</button>
       </div>
 
       <div class="info-box">
         <div class="info-box-title">
-          <span>我的相簿畫布本機存檔</span>
-          <span id="storage-usage-text" style="color:#2d6a4f;" class="tabular-nums">已存 0 / 25 張</span>
+          <span>我的相簿畫布備份與還原</span>
+          <span id="storage-usage-text" style="color:#2d6a4f;" class="tabular-nums">已存 0 / 25 張 (0 KB)</span>
         </div>
-        <div>所有透過「相簿轉像素」匯入的畫布與塗色進度，皆自動儲存在這台裝置的瀏覽器本機空間，關閉網頁或斷網都不會遺失。</div>
+        <div>所有透過「相簿轉像素」匯入的畫布與塗色進度皆存於本機。建議定期匯出備份檔，還原時會自動與現有畫布智慧合併。</div>
+        <div class="backup-actions">
+          <button id="btn-export-backup" type="button" class="pill-btn btn-dark">一鍵匯出備份 (.json)</button>
+          <label for="backup-upload" class="pill-btn">一鍵還原備份 (.json)</label>
+          <input id="backup-upload" type="file" accept=".json,application/json" class="hidden" />
+        </div>
       </div>
 
       <div class="info-box warm">
@@ -1153,6 +1213,162 @@
           '000000000000000000000000',
           '000000000000000000000000',
           '000000000000000000000000'
+        ]
+      },
+      {
+        id: 'xmas-santa-32',
+        category: '聖誕節',
+        title: '聖誕節 - 聖誕老公公',
+        palette: {
+          1: ['輪廓深褐', '#2b1d19'],
+          2: ['聖誕正紅', '#d62828'],
+          3: ['暗紅陰影', '#9b1b1b'],
+          4: ['雪白毛邊', '#ffffff'],
+          5: ['柔灰陰影', '#dce3ea'],
+          6: ['暖膚淺桃', '#ffcfb3'],
+          7: ['腮紅粉橘', '#f28482'],
+          8: ['炭黑五官', '#1e1b18'],
+          9: ['金黃扣環', '#f4b400'],
+          10: ['森林綠手套', '#2d6a4f'],
+          11: ['亮綠高光', '#52b788']
+        },
+        rows: [
+          '00000000000000000000000000000000',
+          '00000000000000000000000000000000',
+          '00000000000000111110000000000000',
+          '00000000000001222331000000000000',
+          '00000000000012222233111110000000',
+          '00000000000122222223222221000000',
+          '00000000001222222222222221000000',
+          '00000000012222222222223333110000',
+          '00000000122222222222223344441000',
+          '0000000144ab44444444444344441000',
+          '00000001442a44444444444144441000',
+          '00000001555555555555555145541000',
+          '00000000111666666666111011110000',
+          '00000000001686666686100000000000',
+          '00000000001776676677100000000000',
+          '00000000000144474441000000000000',
+          '00000000001444444444100000000000',
+          '00000000014444474444410000000000',
+          '00000000014444444444410000000000',
+          '00000011114444444444411110000000',
+          '00000122222555555555333331000000',
+          '00000122222255555553333331000000',
+          '00000122222229999923333331000000',
+          '00001444888889888988888444100000',
+          '0001aba48888898889888884aba10000',
+          '0001aaa12222299999233331aaa10000',
+          '0001aaa14444444444444441aaa10000',
+          '00001111555555555555555111100000',
+          '00000000188888111888881000000000',
+          '00000001888888101888888100000000',
+          '00000000111111000111111000000000',
+          '00000000000000000000000000000000'
+        ]
+      },
+      {
+        id: 'xmas-tree-32',
+        category: '聖誕節',
+        title: '聖誕節 - 聖誕樹',
+        palette: {
+          1: ['輪廓深綠', '#14281d'],
+          2: ['深松針綠', '#1b5e3a'],
+          3: ['經典翠綠', '#2d8a4e'],
+          4: ['嫩綠高光', '#63c173'],
+          5: ['樹幹深褐', '#6f4518'],
+          6: ['樹幹暖褐', '#a47148'],
+          7: ['星辰金黃', '#f4b400'],
+          8: ['閃耀亮黃', '#ffe66d'],
+          9: ['節慶紅球', '#e63946'],
+          10: ['冰晶藍球', '#4cc9f0'],
+          11: ['積雪純白', '#ffffff']
+        },
+        rows: [
+          '00000000000000000000000000000000',
+          '00000000000000011000000000000000',
+          '00000000000000177100000000000000',
+          '00000000000011177111000000000000',
+          '00000000000177788777100000000000',
+          '00000000000017788771000000000000',
+          '00000000000001777710000000000000',
+          '00000000000017733771000000000000',
+          '00000000000144433322100000000000',
+          '00000000001444433322210000000000',
+          '00000000014444439922221000000000',
+          '000000001333aa739922222100000000',
+          '00000001333333387722222210000000',
+          '000000133bb4443333722bb221000000',
+          '00000001144444333332222110000000',
+          '00000001444499333339922210000000',
+          '0000001333779933aa39922221000000',
+          '00000133333377733332222222100000',
+          '00001333333333378772222222210000',
+          '000133bb4444433333377222bb221000',
+          '0000111444444aa33333222221110000',
+          '00000144449943339933229922100000',
+          '0000133773993333993aa79922210000',
+          '00013333377773333337722222221000',
+          '001333333aa337787773222222222100',
+          '013bb3333333333333332222222bb210',
+          '00111111111115555551111111111100',
+          '00000000000016666551000000000000',
+          '00000000011116666551111000000000',
+          '000000001bbbb555555bbbb100000000',
+          '000000001bbbbbbbbbbbbbb100000000',
+          '00000000011111111111111000000000'
+        ]
+      },
+      {
+        id: 'xmas-stocking-32',
+        category: '聖誕節',
+        title: '聖誕節 - 聖誕襪',
+        palette: {
+          1: ['輪廓深褐', '#2b1d19'],
+          2: ['節慶正紅', '#d62828'],
+          3: ['暗紅折影', '#9b1b1b'],
+          4: ['蓬鬆雪白', '#ffffff'],
+          5: ['淺灰毛影', '#dce3ea'],
+          6: ['松針深綠', '#2d6a4f'],
+          7: ['亮綠葉脈', '#52b788'],
+          8: ['閃亮金黃', '#f4b400'],
+          9: ['奶油亮黃', '#ffe66d'],
+          10: ['禮物盒天藍', '#3d85c6'],
+          11: ['禮物盒淺藍', '#8ecae6']
+        },
+        rows: [
+          '00000000000000000000000000000000',
+          '00000000000000000000000000000000',
+          '00000000000111110000111000000000',
+          '00000000001889881001242100000000',
+          '0000000001bbb8bbb114414100000000',
+          '0000000001bbb8bbb112212100000000',
+          '0000000001aaa8aaa114411011000000',
+          '0000000001aaa8aaa112210188100000',
+          '0000000001aaa8aaa114411818100000',
+          '00000000144444444444444418100000',
+          '00000000144444444444445581000000',
+          '00000000144444444467445510000000',
+          '00000000144444444246745510000000',
+          '00000000155555555525555510000000',
+          '00000000018888988888888100000000',
+          '00000000012222222289833100000000',
+          '00000000012292222288833100000000',
+          '00000000012222282222333100000000',
+          '00000000012222898222333100000000',
+          '00000000012222282222333100000000',
+          '00000000012222222292333100000000',
+          '00000011112222222222333100000000',
+          '00000166222222222222333100000000',
+          '00001676622229222222666100000000',
+          '00016677622222222222766100000000',
+          '00016666622222222222766100000000',
+          '00016666622222222222666100000000',
+          '00001666622222223333666100000000',
+          '00000166333333333333321000000000',
+          '00000011111111111111110000000000',
+          '00000000000000000000000000000000',
+          '00000000000000000000000000000000'
         ]
       }
     ];
@@ -1771,6 +1987,151 @@
     }
 
     /**
+     * 計算單張存檔畫布的已填色格數（用於智慧合併比對進度）
+     */
+    function countFilledInRecord(rec) {
+      if (!rec || !Array.isArray(rec.solution) || !Array.isArray(rec.userGrid)) return 0;
+      let count = 0;
+      for (let r = 0; r < rec.solution.length; r++) {
+        const sRow = rec.solution[r];
+        const uRow = rec.userGrid[r];
+        if (!Array.isArray(sRow) || !Array.isArray(uRow)) continue;
+        for (let c = 0; c < sRow.length; c++) {
+          if (sRow[c] > 0 && uRow[c] === sRow[c]) count++;
+        }
+      }
+      return count;
+    }
+
+    /**
+     * 更新「離線與備份」視窗中的存檔張數與預估容量 (KB)
+     */
+    function updateStorageUsageUI() {
+      const list = getSavedPhotos();
+      let kb = 0;
+      try {
+        kb = Math.round(new Blob([JSON.stringify(list)]).size / 1024);
+      } catch (e) {}
+      const el = document.getElementById('storage-usage-text');
+      if (el) el.textContent = `已存 ${list.length} / ${MAX_SAVED_PHOTOS} 張 (${kb} KB)`;
+    }
+
+    /**
+     * v1.6.0 新增：一鍵匯出所有「我的相簿」畫布為 JSON 備份檔
+     */
+    function exportAllSavedPhotos() {
+      const list = getSavedPhotos();
+      if (list.length === 0) {
+        showToast('目前還沒有可匯出的相簿畫布喔！');
+        return;
+      }
+
+      const now = new Date();
+      const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      const payload = {
+        app: 'pixel-paint-workshop',
+        version: 'alpha_v1.8.0',
+        exportedAt: now.toISOString(),
+        count: list.length,
+        albums: list
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `像素塗色_相簿備份_${ymd}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${list.length} 張相簿畫布備份檔！`);
+    }
+
+    /**
+     * v1.6.0 新增：一鍵還原相簿備份檔 (.json)，與現有畫布智慧合併並保留較高進度
+     */
+    function importBackupFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const incoming = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.albums) ? parsed.albums : null);
+          if (!incoming) {
+            showToast('備份檔格式不正確，請選擇本遊戲匯出的 .json 檔案');
+            return;
+          }
+
+          const existing = [...getSavedPhotos()];
+          const byId = new Map();
+          existing.forEach(item => byId.set(item.id, item));
+
+          let addedCount = 0;
+          let updatedCount = 0;
+
+          incoming.forEach((rawItem, idx) => {
+            if (!rawItem || !rawItem.title || !Array.isArray(rawItem.solution) || !rawItem.palette) return;
+            const size = rawItem.size || rawItem.solution.length;
+            const normalized = {
+              id: rawItem.id || `saved-restored-${Date.now()}-${idx}`,
+              title: String(rawItem.title),
+              size,
+              difficulty: rawItem.difficulty || 'easy',
+              palette: rawItem.palette,
+              solution: rawItem.solution,
+              userGrid: Array.isArray(rawItem.userGrid) && rawItem.userGrid.length === size
+                ? rawItem.userGrid
+                : Array.from({ length: size }, () => Array(size).fill(0)),
+              bucketsLeft: typeof rawItem.bucketsLeft === 'number' ? rawItem.bucketsLeft : 3,
+              photoHintDataUrl: rawItem.photoHintDataUrl || rawItem.refImageDataUrl || '',
+              updatedAt: rawItem.updatedAt || Date.now()
+            };
+
+            if (!byId.has(normalized.id)) {
+              byId.set(normalized.id, normalized);
+              addedCount++;
+            } else {
+              const oldRec = byId.get(normalized.id);
+              const oldFilled = countFilledInRecord(oldRec);
+              const newFilled = countFilledInRecord(normalized);
+              if (newFilled > oldFilled || (newFilled === oldFilled && normalized.updatedAt > (oldRec.updatedAt || 0))) {
+                byId.set(normalized.id, normalized);
+                updatedCount++;
+              }
+            }
+          });
+
+          if (addedCount === 0 && updatedCount === 0) {
+            showToast('備份檔內的畫布皆已是最新進度，無需更新');
+            return;
+          }
+
+          const merged = Array.from(byId.values())
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+            .slice(0, MAX_SAVED_PHOTOS);
+
+          const ok = writeSavedPhotos(merged);
+          updateStorageUsageUI();
+
+          const galleryModal = document.getElementById('gallery-modal');
+          if (galleryModal && !galleryModal.classList.contains('hidden')) {
+            renderGalleryModal();
+          }
+
+          if (!ok) {
+            showToast(`已載入至記憶體（新增 ${addedCount}、更新 ${updatedCount}），但本機空間已滿`);
+          } else {
+            showToast(`還原完成：新增 ${addedCount} 張、更新 ${updatedCount} 張相簿畫布`);
+          }
+        } catch (err) {
+          showToast('讀取備份檔失敗，請確認檔案為有效的 JSON 格式');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /**
      * ============================================================================
      * 4. 應用程式核心狀態與雙層 Canvas 渲染引擎
      * ============================================================================
@@ -1876,6 +2237,9 @@
     }
 
     function loadArtwork(art, options = {}) {
+      flushSave();
+      undoStack.length = 0;
+      strokeBuf = [];
       state.artwork = art;
       const N = art.size;
       const hasSavedGrid = options.savedUserGrid &&
@@ -1911,6 +2275,7 @@
       const badgeEl = document.getElementById('color-count-badge');
       if (badgeEl) badgeEl.textContent = `目前 ${colorKeys.length} 色`;
 
+      updateUndoBtn();
       updateProgressUI();
       renderPaletteUI();
       updatePhotoHintPreview();
@@ -2009,6 +2374,97 @@
      * 5. Bresenham 直線插值塗色、油漆桶連通填色與自動切換下一個未完成色號
      * ============================================================================
      */
+    // v1.7.0：存檔防抖。原本每個筆觸片段都整包寫入 localStorage，連續塗色會卡頓
+    let saveTimer = null;
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { saveTimer = null; syncCurrentSavedPhoto(); }, 700);
+    }
+    function flushSave() {
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; syncCurrentSavedPhoto(); }
+    }
+
+    // v1.7.0：復原堆疊（以「一筆」為單位，油漆桶算一筆並退回次數）
+    const undoStack = [];
+    let strokeBuf = [];
+    function updateUndoBtn() {
+      const b = document.getElementById('btn-undo');
+      if (b) b.disabled = undoStack.length === 0;
+    }
+    function commitStroke() {
+      if (strokeBuf.length) {
+        undoStack.push({ cells: strokeBuf, bucket: false });
+        if (undoStack.length > 120) undoStack.shift();
+        strokeBuf = [];
+        updateUndoBtn();
+      }
+    }
+    function undoLast() {
+      commitStroke();
+      const e = undoStack.pop();
+      if (!e) { showToast('沒有可復原的步驟'); return; }
+      for (const [r, c] of e.cells) {
+        if (state.userGrid[r][c] !== 0) { state.userGrid[r][c] = 0; state.filledCells--; }
+      }
+      if (e.bucket) {
+        state.bucketsLeft++;
+        document.getElementById('bucket-count').textContent = state.bucketsLeft;
+      }
+      state.isCompleted = false;
+      const [r0, c0] = e.cells[0];
+      selectColor(state.artwork.solution[r0][c0]);
+      updateProgressUI();
+      updatePaletteCompletionBadges();
+      state.needsRender = true;
+      scheduleSave();
+      updateUndoBtn();
+    }
+
+    // v1.7.0：提示，定位離視野中心最近、屬於目前色號的未塗色格
+    function showHint() {
+      if (!state.artwork || state.isCompleted) return;
+      const N = state.artwork.size;
+      const rect = viewportEl.getBoundingClientRect();
+      const mid = screenToCell(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      let best = null, bestD = Infinity;
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (state.artwork.solution[r][c] === state.selectedColor && state.userGrid[r][c] === 0) {
+            const d = (r - mid.r) * (r - mid.r) + (c - mid.c) * (c - mid.c);
+            if (d < bestD) { bestD = d; best = { r, c }; }
+          }
+        }
+      }
+      if (!best) { showToast('這個色號都塗完了，請選下一個顏色'); return; }
+      state.zoom = Math.max(state.zoom, 2.4);
+      const boardPx = state.baseBoardPx * state.zoom;
+      state.panX = -(((best.c + 0.5) / N) - 0.5) * boardPx;
+      state.panY = -(((best.r + 0.5) / N) - 0.5) * boardPx;
+      clampPan();
+      updateZoomLabel();
+      const hex = state.artwork.palette[state.selectedColor][1];
+      [0, 350, 700].forEach(ms => setTimeout(() => {
+        state.ripples.push({ r: best.r, c: best.c, startTime: performance.now(), color: hex });
+        state.needsRender = true;
+      }, ms));
+      state.needsRender = true;
+    }
+
+    // 點到其他色號的格子時，提示該格應使用的色號（節流，避免連續拖曳洗版）
+    let lastWrongToast = 0;
+    function tapWrongColorHint(r, c) {
+      const art = state.artwork;
+      if (!art || r < 0 || c < 0 || r >= art.size || c >= art.size) return;
+      const sol = art.solution[r][c];
+      if (sol > 0 && state.userGrid[r][c] === 0 && sol !== state.selectedColor) {
+        const now = performance.now();
+        if (now - lastWrongToast > 1200) {
+          lastWrongToast = now;
+          showToast(`這格是 ${sol} 號色`);
+        }
+      }
+    }
+
     function paintSingleCell(r, c) {
       if (!state.artwork || state.isCompleted) return false;
       const N = state.artwork.size;
@@ -2020,6 +2476,7 @@
       if (targetColor !== state.selectedColor) return false;
 
       state.userGrid[r][c] = targetColor;
+      strokeBuf.push([r, c]);
       state.filledCells++;
       // v1.5.0 新增：成功塗色時產生短暫微光擴散波紋
       const hex = state.artwork.palette[targetColor] ? state.artwork.palette[targetColor][1] : '#e07a5f';
@@ -2076,15 +2533,18 @@
 
       const visited = Array.from({ length: N }, () => Array(N).fill(false));
       const queue = [[startR, startC]];
+      let qh = 0;
       visited[startR][startC] = true;
       let count = 0;
+      const filledList = [];
 
-      while (queue.length > 0) {
-        const [r, c] = queue.shift();
+      while (qh < queue.length) {
+        const [r, c] = queue[qh++];
         if (state.userGrid[r][c] !== targetColor) {
           state.userGrid[r][c] = targetColor;
           state.filledCells++;
           count++;
+          filledList.push([r, c]);
         }
         const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
         for (const [dr, dc] of dirs) {
@@ -2099,6 +2559,10 @@
       }
 
       if (count > 0) {
+        commitStroke();
+        undoStack.push({ cells: filledList, bucket: true });
+        if (undoStack.length > 120) undoStack.shift();
+        updateUndoBtn();
         state.bucketsLeft--;
         document.getElementById('bucket-count').textContent = state.bucketsLeft;
         sfx.playBucket();
@@ -2146,7 +2610,7 @@
         setTimeout(() => showVictoryModal(), 320);
       }
 
-      syncCurrentSavedPhoto();
+      scheduleSave();
     }
 
     function updateProgressUI() {
@@ -2470,6 +2934,7 @@
       }
 
       if (state.activeTouches.size >= 2) {
+        commitStroke();
         state.isDrawing = false;
         state.lastCell = null;
         hideBrushCursor();
@@ -2494,6 +2959,7 @@
             state.isDrawing = true;
             state.lastCell = { r, c };
             updateBrushCursor(t.clientX, t.clientY, true);
+            tapWrongColorHint(r, c);
             paintLineBetweenCells(r, c, r, c);
           }
         }
@@ -2556,6 +3022,7 @@
         state.lastPinchCenter = null;
       }
       if (state.activeTouches.size === 0) {
+        commitStroke();
         state.isDrawing = false;
         state.lastCell = null;
         state.isPanning = false;
@@ -2582,7 +3049,8 @@
         state.isDrawing = true;
         state.lastCell = { r, c };
         updateBrushCursor(e.clientX, e.clientY, false);
-        paintLineBetweenCells(r, c, r, c);
+        tapWrongColorHint(r, c);
+            paintLineBetweenCells(r, c, r, c);
       }
     });
 
@@ -2604,34 +3072,12 @@
     });
 
     window.addEventListener('mouseup', () => {
+      commitStroke();
       state.isDrawing = false;
       state.lastCell = null;
       state.isPanning = false;
       state.lastPanPos = null;
       hideBrushCursor();
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (state.isPanning && state.lastPanPos) {
-        state.panX += (e.clientX - state.lastPanPos.x);
-        state.panY += (e.clientY - state.lastPanPos.y);
-        clampPan();
-        state.lastPanPos = { x: e.clientX, y: e.clientY };
-        state.needsRender = true;
-      } else if (state.isDrawing) {
-        const { r, c } = screenToCell(e.clientX, e.clientY);
-        if (state.lastCell) {
-          paintLineBetweenCells(state.lastCell.r, state.lastCell.c, r, c);
-        }
-        state.lastCell = { r, c };
-      }
-    });
-
-    window.addEventListener('mouseup', () => {
-      state.isDrawing = false;
-      state.lastCell = null;
-      state.isPanning = false;
-      state.lastPanPos = null;
     });
 
     viewportEl.addEventListener('wheel', (e) => {
@@ -2751,6 +3197,7 @@
       const tabsEl = document.getElementById('category-tabs');
       const gridEl = document.getElementById('gallery-grid');
       const titleEl = document.getElementById('gallery-modal-title');
+      const albumBackupBar = document.getElementById('album-backup-bar');
       const savedPhotos = getSavedPhotos();
       const totalItemsCount = savedPhotos.length + ARTWORK_SPECS.length;
       if (titleEl) titleEl.textContent = `像素圖庫與我的相簿 (共 ${totalItemsCount} 張)`;
@@ -2760,6 +3207,10 @@
       const uniqueCats = Array.from(new Set(ARTWORK_SPECS.map(a => a.category)));
       categories.push(...uniqueCats);
       if (!categories.includes(state.activeCategory)) state.activeCategory = '全部';
+
+      if (albumBackupBar) {
+        albumBackupBar.classList.toggle('hidden', state.activeCategory !== '我的相簿');
+      }
 
       tabsEl.innerHTML = '';
       categories.forEach(cat => {
@@ -3112,9 +3563,17 @@
     });
 
     document.getElementById('btn-offline-guide').addEventListener('click', () => {
-      const savedCount = getSavedPhotos().length;
-      document.getElementById('storage-usage-text').textContent = `已存 ${savedCount} / ${MAX_SAVED_PHOTOS} 張`;
+      updateStorageUsageUI();
       document.getElementById('offline-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-export-backup').addEventListener('click', exportAllSavedPhotos);
+    document.getElementById('btn-gallery-export').addEventListener('click', exportAllSavedPhotos);
+
+    document.getElementById('backup-upload').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) importBackupFile(file);
+      e.target.value = '';
     });
 
     document.getElementById('btn-close-offline').addEventListener('click', () => {
@@ -3127,7 +3586,7 @@
 
     document.getElementById('btn-download-sw').addEventListener('click', () => {
       const swCode = [
-        "const CACHE_NAME = 'pixel-paint-alpha-v1.5.0';",
+        "const CACHE_NAME = 'pixel-paint-alpha-v1.8.0';",
         "const CORE_ASSETS = ['./', './index.html'];",
         "",
         "self.addEventListener('install', (event) => {",
@@ -3172,6 +3631,15 @@
       URL.revokeObjectURL(url);
       showToast('已下載 sw.js，請上傳至 GitHub 專案根目錄！');
     });
+
+    document.getElementById('btn-undo').addEventListener('click', undoLast);
+    document.getElementById('btn-hint').addEventListener('click', showHint);
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); }
+    });
+    // 切到背景或關閉頁面前立即存檔，避免防抖期間遺失進度
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
     window.addEventListener('resize', resizeCanvasViewport);
 
